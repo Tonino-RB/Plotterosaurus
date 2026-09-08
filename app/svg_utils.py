@@ -711,7 +711,13 @@ def layer_pens(svg_path: Path) -> dict[int, tuple[str, float] | None]:
         pairs: Counter = Counter()
         for el in itertools.islice(group.iter(*_SHAPE_TAGS), _PEN_SAMPLE_LIMIT):
             hex_c = _normalise_hex(_resolved_style_prop(el, "stroke"))
-            width = _stroke_width_mm(_resolved_style_prop(el, "stroke-width"))
+            # No element/ancestor sets stroke-width at all (common when a
+            # drawing never bothered) isn't "unknown" — the SVG initial value
+            # is 1, same as what a browser's getComputedStyle reports and
+            # what the layer panel's width box already displays, so falling
+            # back to it here is what makes editing only the colour swatch
+            # (leaving a matching, unset width alone) actually skip the pause.
+            width = _stroke_width_mm(_resolved_style_prop(el, "stroke-width") or "1")
             if hex_c is not None and width is not None:
                 pairs[(hex_c, width)] += 1
         result[index] = pairs.most_common(1)[0][0] if pairs else None
