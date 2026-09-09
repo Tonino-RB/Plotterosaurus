@@ -219,14 +219,28 @@ def _uploads() -> Path:
 
 # Preview cache ------------------------------------------------------------
 
-def _preview_cache_key(svg_path: Path, layer_indices: list[int], job: dict) -> str:
+def _stage_preview_cache_key(svg_path: Path, stage: dict, job: dict,
+                             include_orphans: bool) -> str:
+    """Cache key for one stage's own preview (see compute_preview).
+
+    Scoped to just this stage — its own layer_indices and its own resolved
+    job-control values (its overrides, see _stage_overrides, falling back to
+    the job's current ones for anything it doesn't set) — rather than the
+    whole job, so a pen/override edit on one layer only misses cache for the
+    stage(s) that layer belongs to; every other stage's cached figure is
+    reused as-is. include_orphans is part of the key because it depends on
+    stage position (only the first stage carries drawable content that
+    belongs to no layer — see _build_stages / svg_utils.filter_to_layers),
+    so a reorder that changes which stage is first invalidates correctly.
+    """
     h = hashlib.sha1()
     try:
         h.update(svg_path.read_bytes())
     except Exception:
         h.update(str(svg_path).encode())
     payload = {
-        "layers": sorted(layer_indices),
+        "layers": sorted(stage["layer_indices"]),
+        "orphans": include_orphans,
         "paper_w": job["paper_width_mm"],
         "paper_h": job["paper_height_mm"],
         "mt": job["margin_top_mm"],
@@ -247,15 +261,7 @@ def _preview_cache_key(svg_path: Path, layer_indices: list[int], job: dict) -> s
         # previous machine.
         "bed": list(machine_bounds_mm()),
         "rot": config.MACHINE_AUTO_ROTATE,
-        "sd": job["speed_pendown"],
-        "su": job["speed_penup"],
-        "acc": job["acceleration"],
-        # Per-layer speed overrides (API-set) don't change the geometry, but
-        # they do change the timing, so two jobs that differ only in an
-        # override must not share a cached estimate.
-        "ovr": [[s.get("index"), s.get("speed_pendown"), s.get("speed_penup"),
-                 s.get("acceleration")]
-                for s in job.get("layer_selections") or []],
+        "controls": {k: stage.get(k, job.get(k)) for k in _JOB_CONTROL_KEYS},
     }
     h.update(json.dumps(payload, sort_keys=True).encode())
     return h.hexdigest()
@@ -520,6 +526,27 @@ def _accel_rate_pu(accel: int, accel_penup: int) -> float:
     return _ACCEL_RATE_PU_BASE * accel_penup / max(1, accel)
 
 
+# Every job-control field a layer can override — via the legacy 3-field API
+# override (ApiLayer.speed_pendown/penup/acceleration) or a full 10-field
+# override materialized by picking a Pen from the layer panel's dropdown
+# (static/app.js applyPenToLayer, config.PENS). _build_stages bakes only the
+# keys a layer actually overrides onto its stage (never a job fallback — see
+# _run_staged_loop_impl for why); _run_stage/_run_preview read every one of
+# these straight off the job record, which is seeded from the entering
+# stage's own overrides exactly once, at the start of that stage.
+_JOB_CONTROL_KEYS = ("speed_pendown", "speed_penup", "acceleration",
+                     "acceleration_penup", "cornering", "pen_pos_up", "pen_pos_down",
+                     "pen_rate_lower", "pen_rate_raise", "pen_delay_down", "pen_delay_up")
+
+
+def _stage_overrides(sel: dict) -> dict:
+    """One layer's own job-control overrides, present only for the keys it
+    actually sets. No job fallback: a stage dict only ever needs to carry a
+    *delta* from the job's current values, not a fully-resolved copy of them
+    — see _run_staged_loop_impl."""
+    return {k: sel[k] for k in _JOB_CONTROL_KEYS if k in sel}
+
+
 class _LiveAdjustAxiDraw(axidraw.AxiDraw):
     """AxiDraw subclass that applies pending live speed/pen-height changes at
     the same per-segment checkpoint the driver already uses for pause
@@ -587,8 +614,7 @@ def _apply_pending_live_settings(ad: axidraw.AxiDraw) -> None:
             ad.options.accel, getattr(ad, "plotoro_accel_penup", ad.options.accel))
 
 
-def _run_stage(current_svg: Path, mode: str, job: dict,
-               stage: dict | None = None) -> tuple[int, str]:
+def _run_stage(current_svg: Path, mode: str, job: dict) -> tuple[int, str]:
     global _current_ad, _current_skew
     ad = _LiveAdjustAxiDraw()
     try:
@@ -607,13 +633,15 @@ def _run_stage(current_svg: Path, mode: str, job: dict,
         skew_machine = config.active_machine()
         _current_skew = (skew_machine["skew_deg"], skew_machine.get("skew_true_axis", "x"),
                          job["paper_width_mm"], job["paper_height_mm"], _run_absorb_scale)
-        # Per-stage speeds (a layer override resolved in _run_job) fall back to
-        # the job's document/system speeds — as does a stage-less call such as
-        # the calibration side-plot.
-        speeds = stage if stage is not None else {}
-        ad.options.speed_pendown = speeds.get("speed_pendown", job["speed_pendown"])
-        ad.options.speed_penup = speeds.get("speed_penup", job["speed_penup"])
-        accel = speeds.get("acceleration", job["acceleration"])
+        # Every job-control field (_JOB_CONTROL_KEYS) is read straight off the
+        # job record: _run_staged_loop_impl seeds it, once, from the entering
+        # stage's own overrides (if any) before calling this, so job already
+        # holds the resolved values for whichever stage is running — and for
+        # a stage-less call like the calibration side-plot, job's own values
+        # are exactly what should apply.
+        ad.options.speed_pendown = job["speed_pendown"]
+        ad.options.speed_penup = job["speed_penup"]
+        accel = job["acceleration"]
         ad.options.accel = accel
         ad.options.pen_pos_up = job.get("pen_pos_up", config.PEN_POS_UP_DEFAULT)
         ad.options.pen_pos_down = job.get("pen_pos_down", config.PEN_POS_DOWN_DEFAULT)
@@ -751,30 +779,16 @@ def _run_preview(preview_svg_path: Path, job: dict,
     return None
 
 
-def compute_preview(job: dict, svg_path: Path,
-                    cancel_event: threading.Event | None = None) -> dict | None:
-    """Build the combined+transformed preview SVG and run the preview
-    subprocess for ``job``. Returns the estimate dict (or None on failure /
-    cancel).
+_ESTIMATE_TOTAL_KEYS = ("estimated_total_seconds", "distance_pendown_m",
+                       "distance_total_m", "pen_lifts")
 
-    Cached by ``_preview_cache`` and serialized via ``_preview_lock`` so the
-    plan queue and the plot worker can both call this without racing on
-    duplicate work or two simultaneous CPU-bound subprocesses.
 
-    One known bias, documented rather than corrected: every selected layer is
-    measured as a single document, while a job with pause-between-layers on
-    runs N separate ``plot_run``s (see _run_staged_loop_impl), each of which
-    travels out from the origin and homes again. So the figure is low for a
-    multi-layer job by roughly N round trips at pen-up speed — tens of seconds
-    on A3, well under a percent of a multi-hour plot, and not worth a second
-    simulation per layer to recover. The progress bar is unaffected: it counts
-    banked plotting spans only, so pen-change wall time is already excluded.
-    """
-    selections = [s for s in job["layer_selections"] if s.get("selected", True)]
-    if not selections:
-        return None
-    all_selected = [s["index"] for s in selections]
-    cache_key = _preview_cache_key(svg_path, all_selected, job)
+def _compute_stage_preview(job: dict, svg_path: Path, stage: dict, include_orphans: bool,
+                           cancel_event: threading.Event | None = None) -> dict | None:
+    """One stage's own preview: filter+transform just its layers, run the
+    preview subprocess at its own resolved job-control values, and cache the
+    result under _stage_preview_cache_key. See compute_preview."""
+    cache_key = _stage_preview_cache_key(svg_path, stage, job, include_orphans)
     cached = _preview_cache_get(cache_key)
     if cached is not None:
         return cached
@@ -782,12 +796,14 @@ def compute_preview(job: dict, svg_path: Path,
     if cancel_event is not None and cancel_event.is_set():
         return None
 
-    combined = svg_path.with_name(f"{job['svg_id']}.combined.filt.svg")
-    preview_svg = svg_path.with_name(f"{job['svg_id']}.preview.svg")
+    stage_id = "-".join(str(i) for i in stage["layer_indices"])
+    filtered = svg_path.with_name(f"{job['svg_id']}.plan{stage_id}.filt.svg")
+    preview_svg = svg_path.with_name(f"{job['svg_id']}.plan{stage_id}.svg")
     try:
-        svg_utils.filter_to_layers(svg_path, all_selected, combined)
+        svg_utils.filter_to_layers(svg_path, stage["layer_indices"], filtered,
+                                   include_orphans=include_orphans)
         svg_utils.transform_to_paper(
-            combined, preview_svg,
+            filtered, preview_svg,
             job["paper_width_mm"], job["paper_height_mm"],
             job["margin_top_mm"], job["margin_right_mm"],
             job["margin_bottom_mm"], job["margin_left_mm"],
@@ -799,13 +815,70 @@ def compute_preview(job: dict, svg_path: Path,
             machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
         )
     except Exception:
-        log.exception("compute_preview: filter/transform failed for job %s", job.get("job_id"))
+        log.exception("compute_preview: filter/transform failed for job %s stage %s",
+                      job.get("job_id"), stage_id)
         return None
 
-    estimate = _run_preview(preview_svg, job, cancel_event=cancel_event)
+    # This stage's own resolved job-control values — its overrides (see
+    # _stage_overrides) laid over the job's own, exactly what _run_stage uses
+    # for this stage at plot time (see _run_staged_loop_impl's seeding).
+    effective = {**job, **{k: stage[k] for k in _JOB_CONTROL_KEYS if k in stage}}
+    estimate = _run_preview(preview_svg, effective, cancel_event=cancel_event)
     if estimate:
         _preview_cache_put(cache_key, estimate)
     return estimate
+
+
+def _cached_preview(job: dict, svg_path: Path, stages: list[dict]) -> dict | None:
+    """Sum each stage's cached estimate, or None if any stage isn't cached
+    yet. A pure cache-hit check — never renders or runs the preview
+    subprocess — used by _run_job's fast path to tell whether the plan queue
+    already finished planning this job."""
+    totals = {k: 0 for k in _ESTIMATE_TOTAL_KEYS}
+    for idx, stage in enumerate(stages):
+        cached = _preview_cache_get(
+            _stage_preview_cache_key(svg_path, stage, job, include_orphans=(idx == 0)))
+        if cached is None:
+            return None
+        for k in totals:
+            totals[k] += cached.get(k) or 0
+    return totals
+
+
+def compute_preview(job: dict, svg_path: Path,
+                    cancel_event: threading.Event | None = None) -> dict | None:
+    """Sum one preview pass per plot stage (see _build_stages) into a single
+    estimate for ``job``. Returns None on failure/cancel.
+
+    Each stage is cached independently (_stage_preview_cache_key), scoped to
+    that stage's own layers and resolved job-control values — so editing one
+    layer's pen/override only misses cache for the stage(s) that layer
+    belongs to, and every other stage's already-computed figure is reused as
+    the plan queue works through the job. Serialized (across stages, and
+    across concurrent callers) via _preview_lock inside _run_preview, so the
+    plan queue and the plot worker never race two preview subprocesses.
+
+    Running one pass per stage — rather than one pass over every selected
+    layer combined, which this replaces — also means each stage's own
+    `plot_run` measures its own travel out from the origin and back, exactly
+    like a real pause-between-layers run does (_run_staged_loop_impl): no
+    "N round trips" bias to document here, unlike the single-document
+    estimate this used to be.
+    """
+    stages = _build_stages(job, svg_path)
+    if not stages:
+        return None
+    totals = {k: 0 for k in _ESTIMATE_TOTAL_KEYS}
+    for idx, stage in enumerate(stages):
+        if cancel_event is not None and cancel_event.is_set():
+            return None
+        estimate = _compute_stage_preview(job, svg_path, stage, include_orphans=(idx == 0),
+                                          cancel_event=cancel_event)
+        if estimate is None:
+            return None
+        for k in totals:
+            totals[k] += estimate.get(k) or 0
+    return totals
 
 
 def _active_pen_heights() -> tuple[int, int]:
@@ -2163,6 +2236,65 @@ def _same_tool(prev_pen, next_pen) -> bool:
     return prev_pen is not None and prev_pen == next_pen
 
 
+def _build_stages(job: dict, svg_path: Path) -> list[dict]:
+    """Split a job's selected layers into plot stages: one stage per layer
+    when pause_between_layers is on (or any layer carries a job-control
+    override — see _stage_overrides, which forces per-layer staging so the
+    override can actually take effect), else one combined stage. Entries
+    with `selected: false` represent layers the user has toggled off in the
+    UI but whose metadata (name/type) is still worth preserving — skipped
+    here when planning the plot.
+
+    Also tags each per-layer stage with the (colour, width) "pen" that draws
+    it, for the skip_same_pen_pause gate ("don't pause between consecutive
+    layers using the same pen colour and width") — read from the
+    un-optimized source (vpype flattens colour/width away) and overlaid with
+    the layer panel's per-layer colour/width overrides (job["layer_styles"]).
+
+    Shared by _run_job (the real staged loop) and compute_preview (the
+    background time/distance estimate), so both agree on exactly where a
+    plot's stage boundaries fall.
+    """
+    selections = [s for s in job["layer_selections"] if s.get("selected", True)]
+    pause_between = job.get("pause_between_layers", True)
+
+    # A per-layer job-control override only takes effect if its layer is
+    # plotted as its own stage (one plot_run = one set of values), so any
+    # override forces per-layer staging even when pause_between_layers is off.
+    has_override = any(any(k in s for k in _JOB_CONTROL_KEYS) for s in selections)
+    if len(selections) > 1 and (pause_between or has_override):
+        stages = [{
+            "layer_indices": [s["index"]],
+            "labels": [s["label"]],
+            "status": "pending",
+            **_stage_overrides(s),
+        } for s in selections]
+    else:
+        # One combined stage. Values can't vary within a single plot_run, so
+        # only a lone selected layer can still carry its own override.
+        overrides = _stage_overrides(selections[0]) if len(selections) == 1 else {}
+        stages = [{
+            "layer_indices": [s["index"] for s in selections],
+            "labels": [s["label"] for s in selections],
+            "status": "pending",
+            **overrides,
+        }]
+
+    if job.get("skip_same_pen_pause") and pause_between and len(stages) > 1:
+        try:
+            pens = svg_utils.layer_pens(svg_path)
+        except Exception:
+            log.warning("layer_pens failed for job %s; keeping every pause",
+                        job.get("job_id"), exc_info=True)
+            pens = {}
+        pens = svg_utils.layer_pens_with_styles(pens, job.get("layer_styles"))
+        for st in stages:
+            if len(st["layer_indices"]) == 1:
+                st["pen"] = pens.get(st["layer_indices"][0])
+
+    return stages
+
+
 def _run_job(job_id: str) -> None:
     """Optimize (optional) + plan + plot one job, possibly across multiple
     stages with pen-change pauses between."""
@@ -2170,64 +2302,8 @@ def _run_job(job_id: str) -> None:
     if job is None:
         return
 
-    # Build stages from the job's selections + pause_between_layers. Entries
-    # with `selected: false` represent layers the user has toggled off in the
-    # UI but whose metadata (name/type) we still want to preserve — skip them
-    # when planning the plot.
-    selections = [s for s in job["layer_selections"] if s.get("selected", True)]
-    pause_between = job.get("pause_between_layers", True)
-    _SPEED_KEYS = ("speed_pendown", "speed_penup", "acceleration")
-
-    def _stage_speeds(sel: dict) -> dict:
-        # A per-layer speed override falls back to the job's document/system
-        # speed for any axis it doesn't set.
-        return {k: sel.get(k, job[k]) for k in _SPEED_KEYS}
-
-    # A per-layer speed override only takes effect if its layer is plotted as
-    # its own stage (one plot_run = one speed set), so any override forces
-    # per-layer staging even when pause_between_layers is off.
-    has_speed_override = any(any(k in s for k in _SPEED_KEYS) for s in selections)
-    if len(selections) > 1 and (pause_between or has_speed_override):
-        stages = [{
-            "layer_indices": [s["index"]],
-            "labels": [s["label"]],
-            "status": "pending",
-            **_stage_speeds(s),
-        } for s in selections]
-    else:
-        # One combined stage. Speeds can't vary within a single plot_run, so
-        # only a lone selected layer can still carry its own override.
-        speeds = (_stage_speeds(selections[0]) if len(selections) == 1
-                  else {k: job[k] for k in _SPEED_KEYS})
-        stages = [{
-            "layer_indices": [s["index"] for s in selections],
-            "labels": [s["label"] for s in selections],
-            "status": "pending",
-            **speeds,
-        }]
-
     svg_path = _uploads() / f"{job['svg_id']}.svg"
-
-    # "Don't pause between same-pen layers": tag each per-layer stage with the
-    # (colour, width) of the pen that draws it, read from the un-optimized
-    # source (vpype flattens colour/width away) and then overlaid with the
-    # layer panel's per-layer colour/width overrides (job["layer_styles"]), so
-    # setting two layers to the same pen in the UI also skips the pause between
-    # them. The pause gate below skips the pen change wherever two consecutive
-    # stages carry the same pen. Only worth the read when the option is on and
-    # staging is actually per-layer.
-    if (job.get("skip_same_pen_pause")
-            and pause_between and len(stages) > 1):
-        try:
-            pens = svg_utils.layer_pens(svg_path)
-        except Exception:
-            log.warning("layer_pens failed for job %s; keeping every pause", job_id,
-                        exc_info=True)
-            pens = {}
-        pens = svg_utils.layer_pens_with_styles(pens, job.get("layer_styles"))
-        for st in stages:
-            if len(st["layer_indices"]) == 1:
-                st["pen"] = pens.get(st["layer_indices"][0])
+    stages = _build_stages(job, svg_path)
 
     # Pre-flight check: refuse to touch hardware if a leftover manual jog
     # (see manual_jog) pushes the artwork's ink off the *bed*. AxiDraw has no
@@ -2270,14 +2346,11 @@ def _run_job(job_id: str) -> None:
     svg_path = optimized
 
     # --- Planning (preview) -------------------------------------------------
-    # Fast path: if the plan queue already populated _preview_cache (and the
-    # job's estimate fields), don't flip to "planning" — go straight from
-    # optimizing/queued to plotting via _run_staged_loop. Avoids a stale
-    # estimate flicker and a one-frame "Planning" pill in the UI.
-    selections_for_preview = [s for s in job["layer_selections"] if s.get("selected", True)]
-    all_selected = [s["index"] for s in selections_for_preview]
-    cached_estimate = _preview_cache_get(_preview_cache_key(svg_path, all_selected, job)) \
-        if selections_for_preview else None
+    # Fast path: if the plan queue already populated _preview_cache for every
+    # stage (and the job's estimate fields), don't flip to "planning" — go
+    # straight from optimizing/queued to plotting via _run_staged_loop.
+    # Avoids a stale estimate flicker and a one-frame "Planning" pill in the UI.
+    cached_estimate = _cached_preview(job, svg_path, stages)
 
     if cached_estimate is not None:
         state.update_job(job_id,
@@ -2419,6 +2492,12 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
             return
 
         stage = job["stages"][i]
+        # This stage's own job-control overrides (if any), seeded onto the
+        # job record below exactly once — when the stage is entered fresh,
+        # never on a res_plot resume of a stage already in progress, so a
+        # live edit made during a physical mid-stage pause survives the
+        # resume instead of being reseeded back to the layer's pen values.
+        stage_overrides: dict = {}
 
         if mode == "res_plot":
             current_svg = Path(job["resume_path"])
@@ -2471,17 +2550,26 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                       "may be malformed. Nothing was sent to the plotter.",
                       "layer_prepare_failed", resume_path=None)
                 return
+            stage_overrides = _stage_overrides(stage)
 
-        # Flag this stage as current on the job's stages list
+        # Flag this stage as current on the job's stages list. Also seeds
+        # stage_overrides (see above) onto the job's own job-control fields —
+        # the "load once" half of loads-once-then-live-editable: _run_stage
+        # reads those fields straight off job, and nothing touches them again
+        # until the next stage's own seeding, so a live edit made via
+        # /queue/live-settings during this stage sticks until then.
         new_stages = [dict(s) for s in job["stages"]]
         new_stages[i] = dict(new_stages[i], status="current")
-        state.update_job(job_id,
-                         stages=new_stages,
-                         status="plotting",
-                         plotting_started_at=time.time())
+        job = state.update_job(job_id,
+                               stages=new_stages,
+                               status="plotting",
+                               plotting_started_at=time.time(),
+                               **stage_overrides)
+        if job is None:
+            return  # job was deleted out from under this run
 
         try:
-            stopped, output_svg = _run_stage(current_svg, mode, job, stage)
+            stopped, output_svg = _run_stage(current_svg, mode, job)
         except IndexError:
             log.warning("plotink IndexError; treating as plotter-not-ready")
             _fail(job_id,
@@ -2516,7 +2604,7 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                 _cancel_flag.clear()
                 state.update_job(job_id, status="homing", resume_path=str(resume_path))
                 try:
-                    _run_stage(resume_path, "res_home", job, stage)
+                    _run_stage(resume_path, "res_home", job)
                 except Exception:
                     log.exception("res_home failed")
                 state.update_job(job_id, status="cancelled", resume_path=None)
@@ -2545,7 +2633,7 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                         return
                     # homing
                     try:
-                        _run_stage(Path(current["resume_path"]), "res_home", job, stage)
+                        _run_stage(Path(current["resume_path"]), "res_home", job)
                     except Exception:
                         log.exception("res_home failed")
                     state.update_job(job_id, status="cancelled", resume_path=None)

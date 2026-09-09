@@ -46,6 +46,11 @@
           <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
         </svg>
       </button>
+      <button id="pen-settings-btn" class="icon-btn" title="Pen and Colors" aria-label="Pen and colors settings" data-i18n-title="settings.pens.title" data-i18n-aria-label="a11y.pen_settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+        </svg>
+      </button>
       <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings" data-i18n-title="a11y.settings" data-i18n-aria-label="a11y.settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -591,6 +596,157 @@
         <button id="settings-save" class="primary" data-i18n="common.save">Save</button>
       </div>
       <div id="settings-message" class="muted"></div>
+    </div>
+  </div>
+
+  <div id="pen-settings-modal" class="modal" hidden>
+    <div class="modal-card scrollable">
+      <h2 data-i18n="settings.pens.title">Pen and Colors</h2>
+      <div class="modal-body">
+
+      <section class="card-section" data-section="pens">
+        <header class="card-section-head">
+          <span class="card-section-title" data-i18n="settings.pens.pens_title">Pens</span>
+          <span class="card-section-caret" aria-hidden="true">▼</span>
+        </header>
+        <div class="card-section-body">
+          <p class="muted" data-i18n="settings.pens.note">Named presets for a physical pen — stroke width plus every plotting parameter below. No colour is stored on a pen; assign one to a layer from the layer panel.</p>
+          <div class="machine-picker">
+            <label class="field">
+              <span class="field-label" data-i18n="settings.pens.active_label">Pen</span>
+              <select id="settings-penlib-select"></select>
+            </label>
+            <div class="machine-picker-actions">
+              <button type="button" id="settings-penlib-add" class="neutral" data-i18n="settings.pens.add">Add</button>
+              <button type="button" id="settings-penlib-delete" class="neutral" data-i18n="settings.pens.delete">Delete</button>
+            </div>
+          </div>
+          <label class="field">
+            <span class="field-label" data-i18n="settings.pens.name_label">Name</span>
+            <input type="text" id="settings-penlib-name" maxlength="60" data-i18n-placeholder="settings.pens.name_placeholder" placeholder="Micron 05" />
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="settings.pens.stroke_width_label">Stroke width (mm)</span>
+            <input type="number" id="settings-penlib-stroke-width" min="0.01" step="0.05" placeholder="0.3" />
+          </label>
+          <p class="muted" data-i18n="settings.pens.stroke_width_note">Leave blank to keep whatever width each layer already has — one preset can then cover a whole family of pens with different nib widths.</p>
+          <div class="slider-stack">
+            <div class="slider-pair">
+              <label class="field slider">
+                <span class="field-label" data-i18n="speed.pendown_label" data-rate="speed_pendown">Drawing speed</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-speed-pendown-slider" min="1" max="110" step="1" value="25" />
+                  <input type="number" id="settings-penlib-speed-pendown" min="1" max="110" step="1" value="25" />
+                </div>
+              </label>
+              <label class="field slider">
+                <span class="field-label" data-i18n="speed.penup_label" data-rate="speed_penup">Travel speed</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-speed-penup-slider" min="1" max="110" step="1" value="75" />
+                  <input type="number" id="settings-penlib-speed-penup" min="1" max="110" step="1" value="75" />
+                </div>
+              </label>
+            </div>
+            <div class="slider-pair">
+              <label class="field slider">
+                <span class="field-label" data-i18n="speed.accel_label" data-rate="acceleration">Drawing acceleration</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-accel-slider" min="1" max="100" step="1" value="75" />
+                  <input type="number" id="settings-penlib-accel" min="1" max="100" step="1" value="75" />
+                </div>
+              </label>
+              <label class="field slider">
+                <span class="field-label" data-i18n="speed.accel_penup_label" data-rate="acceleration_penup">Travel acceleration</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-accel-penup-slider" min="1" max="100" step="1" value="75" />
+                  <input type="number" id="settings-penlib-accel-penup" min="1" max="100" step="1" value="75" />
+                </div>
+              </label>
+            </div>
+            <label class="field slider">
+              <span class="field-label" data-i18n="speed.cornering_label">Corner speed</span>
+              <div class="slider-row">
+                <input type="range" id="settings-penlib-cornering-slider" min="1" max="100" step="1" value="10" />
+                <input type="number" id="settings-penlib-cornering" min="1" max="100" step="1" value="10" />
+              </div>
+            </label>
+            <div class="slider-pair">
+              <label class="field slider">
+                <span class="field-label" data-i18n="pen_height.up_label">Raised height</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-pos-up-slider" min="0" max="100" step="1" value="60" />
+                  <input type="number" id="settings-penlib-pos-up" min="0" max="100" step="1" value="60" />
+                </div>
+              </label>
+              <label class="field slider">
+                <span class="field-label" data-i18n="pen_height.down_label">Lowered height</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-pos-down-slider" min="0" max="100" step="1" value="30" />
+                  <input type="number" id="settings-penlib-pos-down" min="0" max="100" step="1" value="30" />
+                </div>
+              </label>
+            </div>
+            <div class="slider-pair">
+              <label class="field slider">
+                <span class="field-label" data-i18n="pen_height.rate_lower_label" data-rate="pen_rate_lower">Lowering speed</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-rate-lower-slider" min="1" max="100" step="1" value="50" />
+                  <input type="number" id="settings-penlib-rate-lower" min="1" max="100" step="1" value="50" />
+                </div>
+              </label>
+              <label class="field slider">
+                <span class="field-label" data-i18n="pen_height.rate_raise_label" data-rate="pen_rate_raise">Raising speed</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-rate-raise-slider" min="1" max="100" step="1" value="75" />
+                  <input type="number" id="settings-penlib-rate-raise" min="1" max="100" step="1" value="75" />
+                </div>
+              </label>
+            </div>
+            <div class="slider-pair">
+              <label class="field slider">
+                <span class="field-label" data-i18n="pen_height.delay_down_label">Pause after landing</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-delay-down-slider" min="-500" max="500" step="10" value="0" />
+                  <input type="number" id="settings-penlib-delay-down" min="-500" max="500" step="10" value="0" />
+                </div>
+              </label>
+              <label class="field slider">
+                <span class="field-label" data-i18n="pen_height.delay_up_label">Pause after lifting</span>
+                <div class="slider-row">
+                  <input type="range" id="settings-penlib-delay-up-slider" min="-500" max="500" step="10" value="0" />
+                  <input type="number" id="settings-penlib-delay-up" min="-500" max="500" step="10" value="0" />
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card-section" data-section="swatches">
+        <header class="card-section-head">
+          <span class="card-section-title" data-i18n="settings.pens.swatches_title">Swatches</span>
+          <span class="card-section-caret" aria-hidden="true">▼</span>
+        </header>
+        <div class="card-section-body">
+          <p class="muted" data-i18n="settings.pens.swatches_note">A saved colour palette for the layer colour picker — the same list whether you add a colour here or from a layer's swatch button.</p>
+          <div class="settings-swatches">
+            <div class="lcp-row">
+              <input type="color" class="lcp-picker" id="settings-swatch-picker" value="#000000" data-i18n-aria-label="a11y.edit_layer_color" />
+              <input type="text" class="lcp-text" id="settings-swatch-text" value="#000000" spellcheck="false" data-i18n-placeholder="layer.color_input_placeholder" />
+              <button type="button" class="lcp-save" id="settings-swatch-add" data-i18n-title="layer.color_save">＋</button>
+            </div>
+            <div class="lcp-swatches" id="settings-swatch-list" data-i18n-aria-label="layer.saved_colors"></div>
+            <div class="lcp-error" id="settings-swatch-error" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      </div>
+      <div class="actions">
+        <button id="pen-settings-cancel" class="neutral" data-i18n="common.cancel">Cancel</button>
+        <button id="pen-settings-save" class="primary" data-i18n="common.save">Save</button>
+      </div>
+      <div id="pen-settings-message" class="muted"></div>
     </div>
   </div>
 

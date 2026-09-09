@@ -472,6 +472,107 @@ def _update_machines(machines: Any, active_id: Any) -> None:
     _sync_active_machine()
 
 
+# Pens ----------------------------------------------------------------------
+#
+# A named, reusable preset of everything about how a physical pen plots —
+# stroke width plus the same job-control knobs as the six-plus-cornering rate
+# sliders — deliberately carrying no colour. Structurally a sibling of
+# MACHINES (named records, CRUD'd from Settings, no fixed count), but with no
+# "active" one: a pen is referenced per layer (job.layer_selections[i].pen_id),
+# never selected globally the way a machine is.
+_PEN_NAME_MAX = 60
+# (lo, hi) for every job-control field a pen carries — the same fields and
+# ranges as main.py's _CLAMP_RANGES / the job card's Parameters/Advanced
+# sliders. pen_pos_up/down are stored in this same raw 0-100 range; clamping
+# them against the user's configured PEN_POS_MIN/MAX happens where a pen's
+# values get copied onto a layer, same as a job's own pen_pos_up/down already
+# only gets clamped to that envelope at the point of use.
+_PEN_FIELD_RANGES: dict[str, tuple[float, float]] = {
+    "speed_pendown": (1, 110),
+    "speed_penup": (1, 110),
+    "acceleration": (1, 100),
+    "acceleration_penup": (1, 100),
+    "cornering": (1, 100),
+    "pen_pos_up": (0, 100),
+    "pen_pos_down": (0, 100),
+    "pen_rate_lower": (1, 100),
+    "pen_rate_raise": (1, 100),
+    "pen_delay_down": (-500, 500),
+    "pen_delay_up": (-500, 500),
+}
+
+PENS: list[dict] = []
+
+
+def _normalize_pen(raw: Any, used_ids: set[str]) -> dict | None:
+    """Coerce one incoming pen record into storable shape, or None if it
+    can't be salvaged. Ids are made unique here rather than trusted, since
+    they come from the client and a collision would make two pens
+    indistinguishable to every lookup (mirrors _normalize_machine)."""
+    if not isinstance(raw, dict):
+        return None
+    name = str(raw.get("name") or "").strip()
+    if not name:
+        return None
+    # Width is the one optional field: leaving it unset lets one pen cover a
+    # whole family (same speed/accel/etc, different nibs) — a layer this pen
+    # is applied to just keeps whatever width it already has (see
+    # static/app.js applyPenToLayer) instead of being forced to one. A
+    # *provided* width still has to be a real positive number, same as ever.
+    raw_width = raw.get("stroke_width_mm")
+    if raw_width is None or raw_width == "":
+        stroke_width_mm = None
+    else:
+        try:
+            stroke_width_mm = float(raw_width)
+        except (TypeError, ValueError):
+            return None
+        if not (stroke_width_mm > 0):
+            return None
+    out: dict[str, Any] = {"name": name[:_PEN_NAME_MAX], "stroke_width_mm": stroke_width_mm}
+    for key, (lo, hi) in _PEN_FIELD_RANGES.items():
+        try:
+            v = int(raw.get(key))
+        except (TypeError, ValueError):
+            return None
+        out[key] = max(int(lo), min(int(hi), v))
+    pen_id = str(raw.get("id") or "").strip()
+    while not pen_id or pen_id in used_ids:
+        pen_id = secrets.token_hex(4)
+    used_ids.add(pen_id)
+    out["id"] = pen_id
+    return out
+
+
+def _load_pens(data: dict) -> None:
+    global PENS
+    raw = data.get("pens")
+    pens: list[dict] = []
+    if isinstance(raw, list):
+        used_ids: set[str] = set()
+        for item in raw:
+            pen = _normalize_pen(item, used_ids)
+            if pen is not None:
+                pens.append(pen)
+    PENS = pens
+
+
+def _update_pens(pens: Any) -> None:
+    """Apply a settings edit. Unlike machines, an empty pen list is a normal,
+    valid state (no machine bounds ever depends on one existing), so it's
+    accepted as-is rather than ignored."""
+    global PENS
+    if pens is None:
+        return
+    normalized: list[dict] = []
+    used_ids: set[str] = set()
+    for item in pens if isinstance(pens, list) else []:
+        pen = _normalize_pen(item, used_ids)
+        if pen is not None:
+            normalized.append(pen)
+    PENS = normalized
+
+
 def _coerce(s: _Setting, raw: Any) -> Any | None:
     """Cast raw to the setting's declared type and run its validator. Returns
     None if the value is missing or invalid (caller decides what to do)."""
@@ -529,6 +630,7 @@ def _load_from_disk() -> None:
             _set(s, v)
 
     _load_machines(data)
+    _load_pens(data)
 
     api = data.get("api_key")
     if isinstance(api, str) and api.strip():
@@ -584,6 +686,7 @@ def snapshot() -> dict:
         out[s.name] = globals()[s.name.upper()]
     out["machines"] = [dict(m) for m in MACHINES]
     out["active_machine_id"] = ACTIVE_MACHINE_ID
+    out["pens"] = [dict(p) for p in PENS]
     return out
 
 
@@ -596,6 +699,8 @@ def update(**kwargs) -> None:
             _set(s, v)
     if "machines" in kwargs or "active_machine_id" in kwargs:
         _update_machines(kwargs.get("machines"), kwargs.get("active_machine_id"))
+    if "pens" in kwargs:
+        _update_pens(kwargs.get("pens"))
     _save_to_disk()
 
 

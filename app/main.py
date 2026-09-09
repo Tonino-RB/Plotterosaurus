@@ -1190,6 +1190,31 @@ class MoveRequest(BaseModel):
     new_index: int = Field(..., ge=0)
 
 
+class PenProfile(BaseModel):
+    """One entry in the pen library (config.PENS). `id` is absent for a pen
+    the UI has just added; config assigns one (see config._normalize_pen).
+    Deliberately carries no colour — see app.layer_selections' pen_id for how
+    a job actually applies one to a layer.
+
+    stroke_width_mm is the one optional field: omitted, a pen covers a whole
+    family (same speed/accel/etc, different nibs) and leaves whatever width a
+    layer already has alone when applied, instead of forcing one."""
+    id: str | None = None
+    name: str = Field(..., min_length=1, max_length=60)
+    stroke_width_mm: float | None = Field(None, gt=0)
+    speed_pendown: int = Field(..., ge=1, le=110)
+    speed_penup: int = Field(..., ge=1, le=110)
+    acceleration: int = Field(..., ge=1, le=100)
+    acceleration_penup: int = Field(..., ge=1, le=100)
+    cornering: int = Field(..., ge=1, le=100)
+    pen_pos_up: int = Field(..., ge=0, le=100)
+    pen_pos_down: int = Field(..., ge=0, le=100)
+    pen_rate_lower: int = Field(..., ge=1, le=100)
+    pen_rate_raise: int = Field(..., ge=1, le=100)
+    pen_delay_down: int = Field(..., ge=-500, le=500)
+    pen_delay_up: int = Field(..., ge=-500, le=500)
+
+
 class MachineProfile(BaseModel):
     """One entry in the machine list. `id` is absent for a machine the UI has
     just added; config assigns one (see config._normalize_machine)."""
@@ -1253,6 +1278,9 @@ class SettingsUpdate(BaseModel):
     # of a named machine now, not a global override (see config.MACHINES).
     machines: list[MachineProfile] | None = None
     active_machine_id: str | None = None
+    # The pen library (config.PENS) — see PenProfile. No active_pen_id
+    # counterpart: a pen is referenced per layer, not selected globally.
+    pens: list[PenProfile] | None = None
     webhook_url: str | None = None
     webhook_on_layer_complete: bool | None = None
     webhook_on_job_complete: bool | None = None

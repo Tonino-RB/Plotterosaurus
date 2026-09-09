@@ -197,7 +197,7 @@ In the web UI the paper stock appears under the page preview, right-aligned oppo
 
 `speed_pendown`, `speed_penup`, and `acceleration` are optional per-layer speed overrides: when set, they take precedence over the job's (document) and the system's speed settings for that layer only. Each axis falls back independently, so you can override just one. Out-of-range values are clamped, not rejected.
 
-Because a layer can only carry its own speed when it's plotted as a separate stage, **any** layer speed override forces per-layer staging — the layers plot as back-to-back stages even when `pause_between_layers` is `false` (the pen returns to the home corner between them). Note that the plot-time estimate is computed once at the job's base speed, so it is approximate when per-layer overrides are in play.
+Because a layer can only carry its own speed when it's plotted as a separate stage, **any** layer speed override forces per-layer staging — the layers plot as back-to-back stages even when `pause_between_layers` is `false` (the pen returns to the home corner between them). The plot-time estimate is computed per stage, at each stage's own resolved speed, and summed — so a per-layer override is reflected in the estimate too.
 
 Layer types are decorative — the icon is shown in the layer list:
 

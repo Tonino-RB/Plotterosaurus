@@ -31,6 +31,9 @@ let patched = null, rendered = null;
 const serverState = { queue: [ { job_id: "j", layer_selections: LAYERS } ] };
 function renderLayers(card, job) { rendered = job.layer_selections; }
 function queueCardUpdate(card, updates) { patched = updates.layer_selections; }
+// moveLayer also syncs the first layer's pen onto the job-card sliders;
+// that's covered by its own tests (test_pen_library.py), not this file's.
+function syncFirstLayerPenToJobControls(card, job) {}
 const card = { dataset: { id: "j" } };
 """
 

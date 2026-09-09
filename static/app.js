@@ -127,6 +127,10 @@ let appSettings = {
   optimize_expert_3_cmd_default: "",
   // User-curated palette for the layer-colour popover (array of "#rrggbb").
   saved_pen_colors: [],
+  // The pen library (config.PENS) — named stroke-width + job-control presets,
+  // no colour. Populated from the Pen and Colors panel; read by the layer
+  // panel's per-layer pen dropdown.
+  pens: [],
   display_unit: null,
   units_mode: "axidraw",
   // Per-knob {unit, min, max, step, kind, factor} for the six rate sliders,
@@ -204,6 +208,15 @@ const SETTINGS_RATE_SEL = {
   "#settings-speed-pendown": "speed_pendown", "#settings-speed-penup": "speed_penup",
   "#settings-accel": "acceleration", "#settings-accel-penup": "acceleration_penup",
   "#settings-pen-rate-lower": "pen_rate_lower", "#settings-pen-rate-raise": "pen_rate_raise",
+};
+// The pen-library editor (its own Pen and Colors modal, not general Settings)
+// has its own copy of the same six rate fields, under the settings-penlib- id
+// prefix (kept distinct from settings-pen-* above, which is the job-defaults
+// Pen Height panel in general Settings).
+const PEN_LIBRARY_RATE_SEL = {
+  "#settings-penlib-speed-pendown": "speed_pendown", "#settings-penlib-speed-penup": "speed_penup",
+  "#settings-penlib-accel": "acceleration", "#settings-penlib-accel-penup": "acceleration_penup",
+  "#settings-penlib-rate-lower": "pen_rate_lower", "#settings-penlib-rate-raise": "pen_rate_raise",
 };
 
 function rateSpec(key) {
@@ -295,6 +308,10 @@ function repopulateSettingsRates(data) {
     if (n) n.value = v;
     if (s) { s.value = v; updateSliderProgress(s); }
   }
+  // The pen-library editor's rate fields aren't *_default settings — they're
+  // the currently-selected pen draft's own values — so re-show them in the
+  // new unit by just re-running the same load that reads penDraft.
+  loadPenFields();
 }
 
 // Everything that shows a rate value, re-rendered after units_mode flips.
@@ -2999,6 +3016,26 @@ function layerModeHasEdits(job, ctx) {
   return sels.some((s) => s.label && byIndex.has(s.index) && s.label !== byIndex.get(s.index));
 }
 
+// The 10 job-control fields a Pen (config.PENS, appSettings.pens) carries and
+// materializes onto a layer_selections entry when picked — everything the
+// job card's Parameters/Advanced sliders expose except stroke width, which
+// lives on layer_styles instead (see upsertLayerStyle). Shared between the
+// pen dropdown's own handler and the checkbox-toggle rebuild below, which
+// must carry these (and pen_id) through exactly like it already does for the
+// older API-only speed_pendown/speed_penup/acceleration trio.
+const PEN_OVERRIDE_KEYS = ["speed_pendown", "speed_penup", "acceleration",
+  "acceleration_penup", "cornering", "pen_pos_up", "pen_pos_down",
+  "pen_rate_lower", "pen_rate_raise", "pen_delay_down", "pen_delay_up"];
+
+function penOptionsHtml(selectedPenId) {
+  const opts = [`<option value=""${selectedPenId ? "" : " selected"}>${escapeHtml(t("settings.pens.no_pen"))}</option>`];
+  for (const pen of (appSettings.pens || [])) {
+    const sel = pen.id === selectedPenId ? " selected" : "";
+    opts.push(`<option value="${escapeHtml(pen.id)}"${sel}>${escapeHtml(pen.name || t("settings.pens.unnamed"))}</option>`);
+  }
+  return opts.join("");
+}
+
 function renderLayers(card, job) {
   const ctx = cardCtx.get(job.job_id);
   if (!ctx || !ctx.svg) return;
@@ -3051,6 +3088,7 @@ function renderLayers(card, job) {
       <span class="layer-vpype-id" title="${t("a11y.layer_vpype_id")}" data-i18n-title="a11y.layer_vpype_id">${escapeHtml(String(vpypeId))}</span>
       <input type="checkbox" data-index="${sel.index}" ${checked ? "checked" : ""} aria-label="${escapeHtml(t("a11y.toggle_layer", { name: displayLabel }))}" />
       <button type="button" class="layer-swatch-btn" data-index="${sel.index}" title="${t("a11y.edit_layer_color")}" data-i18n-title="a11y.edit_layer_color">${swatch}</button>
+      <select class="layer-pen-select" data-index="${sel.index}" title="${t("a11y.layer_pen_select")}" data-i18n-title="a11y.layer_pen_select" aria-label="${escapeHtml(t("a11y.layer_pen_select"))}">${penOptionsHtml(sel.pen_id)}</select>
       <span class="layer-stroke-width-wrap" title="${t("a11y.layer_stroke_width")}" data-i18n-title="a11y.layer_stroke_width">
         <input type="number" class="layer-stroke-width" data-index="${sel.index}" min="0" step="0.05" inputmode="decimal" value="${widthVal}" aria-label="${t("a11y.layer_stroke_width")}" />
         <span class="layer-sw-unit">mm</span>
@@ -3077,6 +3115,10 @@ function renderLayers(card, job) {
         upsertLayerStyle(card, idx, { stroke_width_mm: mm });
         return;
       }
+      if (e.target && e.target.classList.contains("layer-pen-select")) {
+        applyPenToLayer(card, parseInt(e.target.dataset.index), e.target.value || null);
+        return;
+      }
       const cur = serverState.queue.find((j) => j.job_id === card.dataset.id);
       const checkedIndices = new Set(
         Array.from(ul.querySelectorAll("input[type=checkbox]:checked"))
@@ -3095,10 +3137,12 @@ function renderLayers(card, job) {
         };
         if (ovr.type) sel.type = ovr.type;
         if (ovr.pen_name) sel.pen_name = ovr.pen_name;
+        if (ovr.pen_id) sel.pen_id = ovr.pen_id;
         if (ovr.cut_marks) sel.cut_marks = true;   // the grid's cut-marks row
-        // Carry through API-set per-layer speed overrides — there's no UI
-        // control for them, so a checkbox toggle here must not drop them.
-        for (const k of ["speed_pendown", "speed_penup", "acceleration"]) {
+        // Carry through per-layer job-control overrides — API-set, or
+        // materialized by picking a pen from the layer's dropdown — so a
+        // checkbox toggle here never drops them.
+        for (const k of PEN_OVERRIDE_KEYS) {
           if (ovr[k] != null) sel[k] = ovr[k];
         }
         return sel;
@@ -3197,8 +3241,87 @@ function moveLayer(card, layerIndex, delta) {
   // 150ms PATCH debounce) has each click reorder the same stale pre-edit
   // array instead of stacking on the previous click's result.
   job.layer_selections = layers;
-  renderLayers(card, { ...job, layer_selections: layers });
+  const updated = { ...job, layer_selections: layers };
+  renderLayers(card, updated);
   queueCardUpdate(card, { layer_selections: layers });
+  syncFirstLayerPenToJobControls(card, updated);
+}
+
+// Apply (penId truthy) or clear (penId null) a pen from the layer panel's
+// dropdown. Selecting a pen is a one-time copy — its stroke width goes onto
+// layer_styles (upsertLayerStyle, same as hand-typing the width box) and its
+// job-control values are materialized onto this layer_selections entry
+// (PEN_OVERRIDE_KEYS) exactly like the older API-only speed overrides — later
+// edits to the pen in Settings never reach back into a job that already
+// picked it. Clearing removes just those 10 override keys + pen_id/pen_name,
+// falling back to the job's own baseline; it does not touch stroke width.
+//
+// A pen with no stroke width (config.PENS entry covering a whole family —
+// same speed/accel/etc, different nibs) leaves the layer's current width
+// alone instead of overwriting it, so one preset can be reused across
+// layers that each already have their own width.
+function applyPenToLayer(card, index, penId) {
+  const job = serverState.queue.find((j) => j.job_id === card.dataset.id);
+  if (!job) return;
+  const pen = penId ? (appSettings.pens || []).find((p) => p.id === penId) : null;
+  if (pen && pen.stroke_width_mm != null) {
+    upsertLayerStyle(card, index, { stroke_width_mm: pen.stroke_width_mm });
+  }
+  const layers = (job.layer_selections || []).map((s) => {
+    if (s.index !== index) return s;
+    const next = { ...s };
+    if (pen) {
+      next.pen_id = pen.id;
+      next.pen_name = pen.name;
+      for (const k of PEN_OVERRIDE_KEYS) next[k] = pen[k];
+    } else {
+      delete next.pen_id;
+      delete next.pen_name;
+      for (const k of PEN_OVERRIDE_KEYS) delete next[k];
+    }
+    return next;
+  });
+  job.layer_selections = layers;
+  const updated = { ...job, layer_selections: layers };
+  renderLayers(card, updated);
+  queueCardUpdate(card, { layer_selections: layers });
+  syncFirstLayerPenToJobControls(card, updated);
+}
+
+// "On the job card, the value of the first layer is instantly applied. If
+// layers are re-ordered, it updates." — mirrors the first selected layer's
+// materialized pen values onto the job-level Parameters/Advanced sliders,
+// exactly as if they'd been typed by hand (same fields, same PATCH path).
+// A no-op when the first layer carries no (complete) pen override, so a job
+// with no pens assigned anywhere behaves exactly as it does today.
+function syncFirstLayerPenToJobControls(card, job) {
+  const first = (job.layer_selections || []).find((s) => s.selected !== false);
+  if (!first || !PEN_OVERRIDE_KEYS.every((k) => first[k] != null)) return;
+  const patch = {};
+  for (const k of PEN_OVERRIDE_KEYS) patch[k] = first[k];
+  Object.assign(job, patch);
+  const rateSel = { speed_pendown: ".speed-pendown", speed_penup: ".speed-penup",
+    acceleration: ".accel", acceleration_penup: ".accel-penup",
+    pen_rate_lower: ".pen-rate-lower", pen_rate_raise: ".pen-rate-raise" };
+  const plainSel = { cornering: ".cornering", pen_pos_up: ".pen-pos-up",
+    pen_pos_down: ".pen-pos-down", pen_delay_down: ".pen-delay-down",
+    pen_delay_up: ".pen-delay-up" };
+  for (const [key, sel] of Object.entries(rateSel)) {
+    const el = card.querySelector(sel);
+    if (!el) continue;
+    el.value = String(rateFromStored(key, patch[key]));
+    const s = card.querySelector(sel + "-slider");
+    if (s) { s.value = el.value; updateSliderProgress(s); }
+  }
+  for (const [key, sel] of Object.entries(plainSel)) {
+    const el = card.querySelector(sel);
+    if (!el) continue;
+    el.value = patch[key];
+    const s = card.querySelector(sel + "-slider");
+    if (s) { s.value = el.value; updateSliderProgress(s); }
+  }
+  applyPenPosBounds(card);
+  queueCardUpdate(card, patch);
 }
 
 // ───── Per-layer colour popover ────────────────────────────────────────────
@@ -4477,6 +4600,32 @@ const settingsMachinePaperOriginX = $("settings-machine-paper-origin-x");
 const settingsMachinePaperOriginY = $("settings-machine-paper-origin-y");
 const settingsMachineSkewAxis = $("settings-machine-skew-axis");
 const settingsMachineSkewMode = $("settings-machine-skew-mode");
+const penSettingsBtn = $("pen-settings-btn");
+const penSettingsModal = $("pen-settings-modal");
+const penSettingsCancel = $("pen-settings-cancel");
+const penSettingsSave = $("pen-settings-save");
+const penSettingsMessage = $("pen-settings-message");
+const settingsPenSelect = $("settings-penlib-select");
+const settingsPenAdd = $("settings-penlib-add");
+const settingsPenDelete = $("settings-penlib-delete");
+const settingsPenName = $("settings-penlib-name");
+const settingsPenStrokeWidth = $("settings-penlib-stroke-width");
+const settingsPenSpeedPendown = $("settings-penlib-speed-pendown");
+const settingsPenSpeedPenup = $("settings-penlib-speed-penup");
+const settingsPenAccel = $("settings-penlib-accel");
+const settingsPenAccelPenup = $("settings-penlib-accel-penup");
+const settingsPenCornering = $("settings-penlib-cornering");
+const settingsPenPosUp2 = $("settings-penlib-pos-up");
+const settingsPenPosDown2 = $("settings-penlib-pos-down");
+const settingsPenRateLower2 = $("settings-penlib-rate-lower");
+const settingsPenRateRaise2 = $("settings-penlib-rate-raise");
+const settingsPenDelayDown2 = $("settings-penlib-delay-down");
+const settingsPenDelayUp2 = $("settings-penlib-delay-up");
+const settingsSwatchPicker = $("settings-swatch-picker");
+const settingsSwatchText = $("settings-swatch-text");
+const settingsSwatchAdd = $("settings-swatch-add");
+const settingsSwatchList = $("settings-swatch-list");
+const settingsSwatchError = $("settings-swatch-error");
 const settingsSkewSide = $("settings-skew-side");
 const settingsSkewD1 = $("settings-skew-d1");
 const settingsSkewD2 = $("settings-skew-d2");
@@ -4564,6 +4713,7 @@ settingsApiKeyCopy.addEventListener("click", async () => {
 function applyAppSettings(data) {
   const prevUnit = effectiveDisplayUnit();
   const prevUnitSpecs = JSON.stringify(appSettings.unit_specs);
+  const prevPens = JSON.stringify(appSettings.pens);
   appSettings = {
     plotter_model: data.plotter_model ?? appSettings.plotter_model,
     pause_between_layers_default: data.pause_between_layers_default ?? appSettings.pause_between_layers_default,
@@ -4593,6 +4743,7 @@ function applyAppSettings(data) {
     optimize_expert_2_cmd_default: data.optimize_expert_2_cmd_default ?? appSettings.optimize_expert_2_cmd_default,
     optimize_expert_3_cmd_default: data.optimize_expert_3_cmd_default ?? appSettings.optimize_expert_3_cmd_default,
     saved_pen_colors: Array.isArray(data.saved_pen_colors) ? data.saved_pen_colors : appSettings.saved_pen_colors,
+    pens: Array.isArray(data.pens) ? data.pens : appSettings.pens,
     display_unit: data.display_unit ?? appSettings.display_unit,
     units_mode: data.units_mode ?? appSettings.units_mode,
     unit_specs: data.unit_specs ?? appSettings.unit_specs,
@@ -4643,6 +4794,16 @@ function applyAppSettings(data) {
   };
   if (effectiveDisplayUnit() !== prevUnit) refreshUnitDependentDisplays();
   if (JSON.stringify(appSettings.unit_specs) !== prevUnitSpecs) refreshRateUnits();
+  // A pen's name/values can change out from under an already-rendered layer
+  // row (edited in Settings, or loaded on first boot) — the dropdown's
+  // options and the "pen name" label next to each layer name both read
+  // appSettings.pens, so both need a re-render to pick it up.
+  if (JSON.stringify(appSettings.pens) !== prevPens) {
+    cardEls.forEach((card, id) => {
+      const job = serverState.queue.find((j) => j.job_id === id);
+      if (job) renderLayers(card, job);
+    });
+  }
   // applyMachineAutoRotateToCard only locks the orientation *button* visually;
   // without also re-running onPaperChange, a job's stored paper_width_mm/
   // paper_height_mm keeps whatever it was before this settings change, so the
@@ -4834,6 +4995,30 @@ for (const base of ["settings-speed-pendown", "settings-speed-penup", "settings-
     if (slider.value !== number.value) slider.value = number.value;
     updateSliderProgress(slider);
     if (isBound) applySettingsPenPosBounds();
+  });
+  updateSliderProgress(slider);
+}
+
+// Same wiring for the pen-library editor's own copy of these sliders (see
+// PEN_LIBRARY_RATE_SEL / PEN_LIBRARY_PLAIN_FIELDS above) — no bound-clamping
+// here, a pen's pen_pos_up/down isn't clamped against pen_pos_min/max until
+// it's applied to a layer.
+for (const base of ["settings-penlib-speed-pendown", "settings-penlib-speed-penup",
+                     "settings-penlib-accel", "settings-penlib-accel-penup",
+                     "settings-penlib-cornering", "settings-penlib-pos-up",
+                     "settings-penlib-pos-down", "settings-penlib-rate-lower",
+                     "settings-penlib-rate-raise", "settings-penlib-delay-down",
+                     "settings-penlib-delay-up"]) {
+  const number = $(base);
+  const slider = $(base + "-slider");
+  if (!number || !slider) continue;
+  slider.addEventListener("input", () => {
+    if (number.value !== slider.value) number.value = slider.value;
+    updateSliderProgress(slider);
+  });
+  number.addEventListener("input", () => {
+    if (slider.value !== number.value) slider.value = number.value;
+    updateSliderProgress(slider);
   });
   updateSliderProgress(slider);
 }
@@ -5121,6 +5306,276 @@ settingsMachineDelete.addEventListener("click", () => {
   renderMachineSelect();
   loadMachineFields();
 });
+
+// --- Pen library (Pen and Colors modal) -------------------------------------
+//
+// Same "draft list, only reaches the server on Save" model as the machine
+// picker in general Settings (see machineDraft's comment) — except a pen
+// list may be legitimately empty (nothing measures bounds against a pen the
+// way plot bounds need a machine), so there's no "keep at least one" rule
+// here.
+let penDraft = [];
+let penDraftActiveId = "";
+const PEN_LIBRARY_RATE_FIELDS = [
+  [settingsPenSpeedPendown, "speed_pendown"], [settingsPenSpeedPenup, "speed_penup"],
+  [settingsPenAccel, "acceleration"], [settingsPenAccelPenup, "acceleration_penup"],
+  [settingsPenRateLower2, "pen_rate_lower"], [settingsPenRateRaise2, "pen_rate_raise"],
+];
+const PEN_LIBRARY_PLAIN_FIELDS = [
+  [settingsPenCornering, "cornering"], [settingsPenPosUp2, "pen_pos_up"],
+  [settingsPenPosDown2, "pen_pos_down"], [settingsPenDelayDown2, "pen_delay_down"],
+  [settingsPenDelayUp2, "pen_delay_up"],
+];
+
+function penDraftEntry(id) {
+  return penDraft.find((p) => p.id === id) || null;
+}
+
+function renderPenSelect() {
+  settingsPenSelect.innerHTML = "";
+  for (const pen of penDraft) {
+    const opt = document.createElement("option");
+    opt.value = pen.id;
+    opt.textContent = pen.name || t("settings.pens.unnamed");
+    settingsPenSelect.appendChild(opt);
+  }
+  settingsPenSelect.value = penDraftActiveId;
+  const has = !!penDraftEntry(penDraftActiveId);
+  settingsPenDelete.disabled = !has;
+  for (const el of [settingsPenName, settingsPenStrokeWidth,
+                     ...PEN_LIBRARY_RATE_FIELDS.map(([el]) => el),
+                     ...PEN_LIBRARY_PLAIN_FIELDS.map(([el]) => el)]) {
+    if (!el) continue;
+    el.disabled = !has;
+    const s = $(el.id + "-slider");
+    if (s) s.disabled = !has;
+  }
+}
+
+function loadPenFields() {
+  const pen = penDraftEntry(penDraftActiveId);
+  if (!pen) {
+    settingsPenName.value = "";
+    settingsPenStrokeWidth.value = "";
+    for (const [el] of [...PEN_LIBRARY_RATE_FIELDS, ...PEN_LIBRARY_PLAIN_FIELDS]) el.value = "";
+    return;
+  }
+  settingsPenName.value = pen.name;
+  // Blank means "no width — apply to any layer without touching its width"
+  // (see applyPenToLayer), so a null/undefined value shows as an empty box,
+  // not "0" or "null".
+  settingsPenStrokeWidth.value = pen.stroke_width_mm ?? "";
+  applyRateFieldSpecs(penSettingsModal, PEN_LIBRARY_RATE_SEL);
+  for (const [el, key] of PEN_LIBRARY_RATE_FIELDS) {
+    el.value = String(rateFromStored(key, pen[key]));
+  }
+  for (const [el, key] of PEN_LIBRARY_PLAIN_FIELDS) {
+    el.value = pen[key];
+  }
+  // Sync every paired range slider from the number field it shadows (same
+  // idiom as openSettings's own slider sync, just scoped to this editor).
+  for (const [el] of [...PEN_LIBRARY_RATE_FIELDS, ...PEN_LIBRARY_PLAIN_FIELDS]) {
+    const s = $(el.id + "-slider");
+    if (s) { s.value = el.value; updateSliderProgress(s); }
+  }
+  decorateRateLabels(penSettingsModal);
+}
+
+// Fold whatever is in the fields back into the draft. Runs before anything
+// that repoints the fields at a different pen, and again on save.
+function capturePenFields() {
+  const pen = penDraftEntry(penDraftActiveId);
+  if (!pen) return;
+  pen.name = settingsPenName.value.trim() || pen.name;
+  // An emptied box means "no width" (see applyPenToLayer) — explicit, not a
+  // fall-back-to-the-old-value case the way the other numeric fields below
+  // treat a blank/garbage entry.
+  const swRaw = settingsPenStrokeWidth.value.trim();
+  if (swRaw === "") {
+    pen.stroke_width_mm = null;
+  } else {
+    const sw = parseFloat(swRaw);
+    if (Number.isFinite(sw) && sw > 0) pen.stroke_width_mm = sw;
+  }
+  for (const [el, key] of PEN_LIBRARY_RATE_FIELDS) {
+    const stored = rateToStored(key, parseFloat(el.value));
+    if (Number.isFinite(stored)) pen[key] = stored;
+  }
+  for (const [el, key] of PEN_LIBRARY_PLAIN_FIELDS) {
+    const v = parseInt(el.value);
+    if (Number.isFinite(v)) pen[key] = v;
+  }
+}
+
+function loadPenDraft(data) {
+  penDraft = (data.pens || []).map((p) => ({ ...p }));
+  penDraftActiveId = penDraftEntry(penDraftActiveId)
+    ? penDraftActiveId
+    : (penDraft.length ? penDraft[0].id : "");
+  renderPenSelect();
+  loadPenFields();
+}
+
+settingsPenSelect.addEventListener("change", () => {
+  capturePenFields();
+  penDraftActiveId = settingsPenSelect.value;
+  loadPenFields();
+});
+
+// Keep the dropdown label in step with the name field, mirroring the machine
+// picker's own live-rename behaviour.
+settingsPenName.addEventListener("input", () => {
+  const pen = penDraftEntry(penDraftActiveId);
+  if (!pen) return;
+  pen.name = settingsPenName.value;
+  const opt = [...settingsPenSelect.options].find((o) => o.value === pen.id);
+  if (opt) opt.textContent = pen.name || t("settings.pens.unnamed");
+});
+
+settingsPenAdd.addEventListener("click", () => {
+  capturePenFields();
+  // Start from the pen on screen, like a new machine profile starts from the
+  // one on screen — a second pen is usually a variant of the one you're
+  // looking at.
+  const base = penDraftEntry(penDraftActiveId);
+  const pen = base ? { ...base } : {
+    stroke_width_mm: 0.3,
+    speed_pendown: appSettings.speed_pendown_default,
+    speed_penup: appSettings.speed_penup_default,
+    acceleration: appSettings.acceleration_default,
+    acceleration_penup: appSettings.acceleration_penup_default,
+    cornering: appSettings.cornering_default,
+    pen_pos_up: appSettings.pen_pos_up_default,
+    pen_pos_down: appSettings.pen_pos_down_default,
+    pen_rate_lower: appSettings.pen_rate_lower_default,
+    pen_rate_raise: appSettings.pen_rate_raise_default,
+    pen_delay_down: appSettings.pen_delay_down_default,
+    pen_delay_up: appSettings.pen_delay_up_default,
+  };
+  pen.id = `p${Date.now().toString(36)}`;
+  pen.name = t("settings.pens.new_name");
+  penDraft.push(pen);
+  penDraftActiveId = pen.id;
+  renderPenSelect();
+  loadPenFields();
+  settingsPenName.focus();
+  settingsPenName.select();
+});
+
+settingsPenDelete.addEventListener("click", () => {
+  const i = penDraft.findIndex((p) => p.id === penDraftActiveId);
+  if (i < 0) return;
+  penDraft.splice(i, 1);
+  penDraftActiveId = penDraft.length ? penDraft[Math.min(i, penDraft.length - 1)].id : "";
+  renderPenSelect();
+  loadPenFields();
+});
+
+// --- Swatches, in the Pen and Colors modal ----------------------------------
+//
+// Same saved_pen_colors setting the layer colour popover's own .lcp-swatches
+// reads/writes (see persistSavedPenColors / openLayerColorPopover) — this is
+// just a second place to manage it, so both stay in sync automatically.
+function renderSettingsSwatches() {
+  if (!settingsSwatchList) return;
+  const saved = appSettings.saved_pen_colors || [];
+  if (!saved.length) {
+    settingsSwatchList.innerHTML = `<span class="lcp-empty">${escapeHtml(t("layer.saved_colors"))}: —</span>`;
+    return;
+  }
+  settingsSwatchList.innerHTML = "";
+  for (const hex of saved) {
+    const s = document.createElement("span");
+    s.className = "lcp-saved";
+    s.innerHTML = `
+      <button type="button" class="lcp-saved-apply" style="background:${escapeHtml(hex)}" title="${escapeHtml(hex)}"></button>
+      <button type="button" class="lcp-saved-x" title="${escapeHtml(t("a11y.color_unsave"))}">×</button>`;
+    // No layer to apply onto here — the swatch button just reloads the
+    // colour into the add row for a quick look/re-add.
+    s.querySelector(".lcp-saved-apply").addEventListener("click", () => {
+      settingsSwatchPicker.value = hex;
+      settingsSwatchText.value = hex;
+    });
+    s.querySelector(".lcp-saved-x").addEventListener("click", async () => {
+      await persistSavedPenColors((appSettings.saved_pen_colors || []).filter((c) => c !== hex));
+      renderSettingsSwatches();
+    });
+    settingsSwatchList.appendChild(s);
+  }
+}
+
+settingsSwatchPicker?.addEventListener("input", () => {
+  settingsSwatchText.value = settingsSwatchPicker.value;
+});
+settingsSwatchText?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); settingsSwatchAdd.click(); }
+});
+settingsSwatchAdd?.addEventListener("click", async () => {
+  const hex = parseColorInput(settingsSwatchText.value);
+  if (!hex) {
+    settingsSwatchError.textContent = t("layer.color_invalid");
+    settingsSwatchError.hidden = false;
+    return;
+  }
+  settingsSwatchError.hidden = true;
+  const cur = appSettings.saved_pen_colors || [];
+  if (!cur.includes(hex)) {
+    await persistSavedPenColors([...cur, hex].slice(0, 24));
+    renderSettingsSwatches();
+  }
+});
+
+// --- Pen and Colors: its own modal, not a section of general Settings -----
+//
+// Same open/save/close shape as the camera settings modal (openCameraSettings
+// / saveCameraSettings / closeCameraSettings) — a standalone modal with its
+// own Cancel/Save footer, opened from its own header button.
+penSettingsModal.querySelectorAll(".card-section-head").forEach((head) => {
+  head.addEventListener("click", () => {
+    head.parentElement.classList.toggle("collapsed");
+    syncSectionCaret(head.parentElement);
+  });
+  syncSectionCaret(head.parentElement);
+});
+
+async function openPenSettings() {
+  penSettingsMessage.textContent = "";
+  try {
+    const res = await fetch("/settings");
+    const data = await res.json();
+    applyAppSettings(data);
+    loadPenDraft(data);
+    renderSettingsSwatches();
+  } catch (e) {}
+  penSettingsModal.hidden = false;
+}
+penSettingsBtn.addEventListener("click", openPenSettings);
+
+function closePenSettings() {
+  penSettingsModal.hidden = true;
+}
+penSettingsCancel.addEventListener("click", closePenSettings);
+penSettingsModal.addEventListener("click", (e) => {
+  if (e.target === penSettingsModal) closePenSettings();
+});
+
+async function savePenSettings() {
+  try {
+    capturePenFields();
+    const res = await fetch("/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pens: penDraft }),
+    });
+    if (!res.ok) throw new Error(await readErr(res));
+    applyAppSettings(await res.json());
+    closePenSettings();
+  } catch (e) {
+    penSettingsMessage.textContent = t("settings.save_failed", { message: e.message });
+    penSettingsMessage.className = "error";
+  }
+}
+penSettingsSave.addEventListener("click", savePenSettings);
 
 settingsWebhookTest.addEventListener("click", async () => {
   settingsWebhookMessage.textContent = "";

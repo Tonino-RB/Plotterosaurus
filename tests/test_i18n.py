@@ -125,6 +125,7 @@ SAME_AS_ENGLISH_OK = {
     "export.fmt_hpgl": "a format name and its file extension",
     "export.fmt_gcode": "a format name and its file extension",
     "apierror.worker_error": "a bare {detail} placeholder — the server supplies the text",
+    "settings.pens.name_placeholder": "a pen product name (Sakura Pigma Micron), not a word",
     "settings.units.mode_axidraw": "two product names (EBB, AxiDraw) and a "
                                    "'%' symbol — nothing to translate; the "
                                    "CJK catalogs localise the parenthesis",
