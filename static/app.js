@@ -475,6 +475,8 @@ function buildJobPayload(svg, fallbackName) {
       transform_rotation_deg: 0,
       transform_offset_x_mm: 0,
       transform_offset_y_mm: 0,
+      transform_mirror_x: false,
+      transform_mirror_y: false,
       speed_pendown: appSettings.speed_pendown_default,
       speed_penup: appSettings.speed_penup_default,
       acceleration: appSettings.acceleration_default,
@@ -1013,6 +1015,7 @@ function placementKey(job) {
     job.margin_top_mm, job.margin_right_mm, job.margin_bottom_mm, job.margin_left_mm,
     job.fit_content, job.transform_scale, job.transform_rotation_deg,
     job.transform_offset_x_mm, job.transform_offset_y_mm,
+    !!job.transform_mirror_x, !!job.transform_mirror_y,
     (job.layer_selections || []).filter((l) => l.selected !== false).map((l) => l.index),
     // Toggling Grid, its knobs, or a rebuild landing all change which file the
     // server serves for this job — and so what the placement and ink describe.
@@ -1089,6 +1092,8 @@ function fetchPlacement(card, job, { wantInk }, onReady) {
           transform_rotation_deg: job.transform_rotation_deg ?? 0,
           transform_offset_x_mm: job.transform_offset_x_mm ?? 0,
           transform_offset_y_mm: job.transform_offset_y_mm ?? 0,
+          transform_mirror_x: !!job.transform_mirror_x,
+          transform_mirror_y: !!job.transform_mirror_y,
           layer_indices: (job.layer_selections || [])
             .filter((l) => l.selected !== false).map((l) => l.index),
           include_ink: wantInk,
@@ -1390,6 +1395,10 @@ function createCardForJob(job) {
   card.querySelector(".transform-rotation").value = job.transform_rotation_deg ?? 0;
   card.querySelector(".transform-offset-x").value = job.transform_offset_x_mm ?? 0;
   card.querySelector(".transform-offset-y").value = job.transform_offset_y_mm ?? 0;
+  card.querySelector(".transform-mirror-x").setAttribute(
+    "aria-pressed", job.transform_mirror_x ? "true" : "false");
+  card.querySelector(".transform-mirror-y").setAttribute(
+    "aria-pressed", job.transform_mirror_y ? "true" : "false");
   applyOffsetBoundsToCard(card, job.paper_width_mm, job.paper_height_mm);
   card.querySelector(".cornering").value = job.cornering ?? appSettings.cornering_default;
   applyPenPosBounds(card);
@@ -1668,6 +1677,22 @@ function createCardForJob(job) {
     });
     el.addEventListener("change", () => queueCardUpdate(card));
   });
+
+  // The two mirror toggles and "centre on page". All three write fields the
+  // sliders above also write (see readTransformFromCard), so each is a state
+  // change followed by the same preview-now / PATCH-after pair.
+  [".transform-mirror-x", ".transform-mirror-y"].forEach((sel) => {
+    const btn = card.querySelector(sel);
+    btn.addEventListener("click", () => {
+      btn.setAttribute("aria-pressed",
+                       btn.getAttribute("aria-pressed") === "true" ? "false" : "true");
+      const j = serverState.queue.find((x) => x.job_id === card.dataset.id);
+      if (j) updatePreviewTransform(card, { ...j, ...readTransformFromCard(card) });
+      queueCardUpdate(card);
+    });
+  });
+  card.querySelector(".transform-center")
+    .addEventListener("click", () => centerOnPage(card));
 
   pairSlider(card, ".transform-scale", ".transform-scale-slider");
   pairSlider(card, ".transform-rotation", ".transform-rotation-slider");
@@ -2365,6 +2390,44 @@ function resetTransform(card) {
     const el = card.querySelector(sel);
     if (el) { el.value = val; dispatchValueChange(el); }
   }
+  // The mirror toggles are buttons, so they dispatch nothing of their own —
+  // clearing them needs the PATCH asked for explicitly.
+  for (const sel of [".transform-mirror-x", ".transform-mirror-y"]) {
+    const btn = card.querySelector(sel);
+    if (btn) btn.setAttribute("aria-pressed", "false");
+  }
+  queueCardUpdate(card);
+}
+
+// Centre the artwork on the sheet by writing the two offsets.
+//
+// The footprint's top-left corner sits at (margin + offset) and moves for no
+// other reason — whatever the scale, rotation or mirror (asserted in
+// tests/test_placement_engine.py) — so centring is one subtraction per axis.
+// Landing it in the offset fields rather than in a mode of its own is
+// deliberate: the numbers it chose are visible, can be nudged afterwards, and
+// Reset transform undoes it like any other offset.
+//
+// The sheet, not the margin box: margins say where the artwork is allowed to
+// start, and an asymmetric pair would otherwise pull a "centred" drawing off
+// the middle of the paper.
+function centerOnPage(card) {
+  const job = serverState.queue.find((x) => x.job_id === card.dataset.id);
+  if (!job) return;
+  const place = effectivePlacement({ ...job, ...readTransformFromCard(card) });
+  if (!place) return;        // no placement answer yet — nothing to centre against
+  const { w, h } = readPaperFromCard(card);
+  const ml = parseFloat(card.querySelector(".margin-left").value) || 0;
+  const mt = parseFloat(card.querySelector(".margin-top").value) || 0;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const pairs = [
+    [".transform-offset-x", round2(w / 2 - ml - place.footprint_width_mm / 2)],
+    [".transform-offset-y", round2(h / 2 - mt - place.footprint_height_mm / 2)],
+  ];
+  for (const [sel, val] of pairs) {
+    const el = card.querySelector(sel);
+    if (el) { el.value = val; dispatchValueChange(el); }
+  }
 }
 
 function applyOptimizeEnabledStyle(card) {
@@ -2786,6 +2849,10 @@ function readTransformFromCard(card) {
     transform_rotation_deg: parseFloat(card.querySelector(".transform-rotation").value) || 0,
     transform_offset_x_mm: parseFloat(card.querySelector(".transform-offset-x").value) || 0,
     transform_offset_y_mm: parseFloat(card.querySelector(".transform-offset-y").value) || 0,
+    transform_mirror_x: card.querySelector(".transform-mirror-x")
+      .getAttribute("aria-pressed") === "true",
+    transform_mirror_y: card.querySelector(".transform-mirror-y")
+      .getAttribute("aria-pressed") === "true",
   };
 }
 
@@ -2973,8 +3040,17 @@ function updatePreviewTransform(card, job) {
   const runDelta = activeRunDelta(job);
   const dx = (place.center_x_mm - (ml + layoutW / 2)) + (runDelta ? runDelta.dx - pox : 0);
   const dy = (place.center_y_mm - (mt + layoutH / 2)) + (runDelta ? runDelta.dy - poy : 0);
+  // The mirrors are applied here rather than read out of the placement
+  // answer: they are a sign flip the browser can do exactly, and waiting on a
+  // round-trip would leave a flip lagging behind the click. Their position in
+  // the product is what matters — between the translate and the rotate, so
+  // each reflects the already-rotated artwork about its own centre, which is
+  // the order placement.group_transform composes (see app/placement.py).
+  const mirrorX = job.transform_mirror_x ? -1 : 1;
+  const mirrorY = job.transform_mirror_y ? -1 : 1;
   content.style.transform =
     `translate(${dx * mmToPx}px, ${dy * mmToPx}px) ` +
+    `scale(${mirrorX}, ${mirrorY}) ` +
     `rotate(${place.rotation_deg}deg) scale(${userScale})`;
 
   const anyM = mt > 0 || mr > 0 || mb > 0 || ml > 0;

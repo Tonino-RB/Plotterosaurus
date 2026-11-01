@@ -179,6 +179,59 @@ def test_scale_expands_about_the_placement_centre():
     assert (right - left, bottom - top) == pytest.approx((200.0, 200.0))
 
 
+# Mirroring ----------------------------------------------------------------
+
+def test_mirror_leaves_every_size_and_the_anchor_alone():
+    """A flip about the footprint's own centre is identity on an axis-aligned
+    box, so nothing about where the artwork sits or how big it is moves."""
+    base = place(150.0, 100.0, transform_rotation_deg=25.0, transform_scale=1.3,
+                 margin_left_mm=9.0, margin_top_mm=4.0)
+    flipped = place(150.0, 100.0, transform_rotation_deg=25.0, transform_scale=1.3,
+                    margin_left_mm=9.0, margin_top_mm=4.0,
+                    transform_mirror_x=True, transform_mirror_y=True)
+    for field in ("rotation_deg", "fit_scale", "mm_scale", "user_scale",
+                  "footprint_w_mm", "footprint_h_mm",
+                  "center_x_mm", "center_y_mm"):
+        assert getattr(flipped, field) == pytest.approx(getattr(base, field)), field
+
+
+@pytest.mark.parametrize("mx,my", [(True, False), (False, True), (True, True)])
+def test_mirror_reflects_the_mapped_rect_within_the_footprint(mx, my):
+    """The mirrored rectangle is the unmirrored one reflected about the
+    placement centre on the mirrored axes — the whole on-page image flipped in
+    place, not shifted."""
+    kw = dict(margin_left_mm=20.0, margin_top_mm=10.0, transform_scale=0.5)
+    base = place(100.0, 80.0, **kw)
+    flipped = place(100.0, 80.0, **kw, transform_mirror_x=mx, transform_mirror_y=my)
+    l, t, r, b = base.doc_mm_rect_to_page(0.0, 0.0, 20.0, 10.0)
+    cx, cy = base.center_x_mm, base.center_y_mm
+    want_x = (2 * cx - r, 2 * cx - l) if mx else (l, r)
+    want_y = (2 * cy - b, 2 * cy - t) if my else (t, b)
+    got_l, got_t, got_r, got_b = flipped.doc_mm_rect_to_page(0.0, 0.0, 20.0, 10.0)
+    assert (got_l, got_r) == pytest.approx(want_x)
+    assert (got_t, got_b) == pytest.approx(want_y)
+
+
+def test_mirror_applies_after_rotation():
+    """Mirroring flips the *result*. Applied before the rotation instead, a
+    horizontal flip of a 30-degree design would come out leaning the other
+    way; applied after, the rotated image is simply reflected in place."""
+    kw = dict(transform_rotation_deg=30.0)
+    base = place(100.0, 80.0, **kw)
+    flipped = place(100.0, 80.0, **kw, transform_mirror_x=True)
+    x, y = base.doc_mm_to_page(0.0, 0.0)
+    assert flipped.doc_mm_to_page(0.0, 0.0) == pytest.approx(
+        (2 * base.center_x_mm - x, y))
+
+
+def test_group_transform_mirrors_outside_the_rotation():
+    """The rendered SVG composes the same order doc_mm_to_page does: the
+    mirror sits between the centring translate and the rotate, so it acts on
+    the already-rotated content about its centre."""
+    t = place(100.0, 80.0, transform_mirror_x=True).group_transform()
+    assert t.index("scale(-1.0,1.0)") < t.index("rotate(")
+
+
 # Properties the browser extrapolates along ---------------------------------
 #
 # The preview renders the server's answer, and during a drag it has to keep

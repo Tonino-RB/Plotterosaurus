@@ -145,6 +145,8 @@ def build_placed_svg(job: dict, src: Path, dst: Path, *, apply_skew: bool) -> No
             transform_rotation_deg=job.get("transform_rotation_deg", 0.0),
             transform_offset_x_mm=job.get("transform_offset_x_mm", 0.0),
             transform_offset_y_mm=job.get("transform_offset_y_mm", 0.0),
+            transform_mirror_x=job.get("transform_mirror_x", False),
+            transform_mirror_y=job.get("transform_mirror_y", False),
             machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
         )
         if apply_skew:

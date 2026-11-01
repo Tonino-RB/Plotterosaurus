@@ -65,6 +65,28 @@
     ],
     "transform": "translate(105,60) rotate(0) scale(1) translate(-50,-50)"
   },
+  "aspect-mismatch|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      56.961,
+      38.66,
+      166.244,
+      147.942
+    ],
+    "layers": [
+      "Layerless elements"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      200.0,
+      100.0
+    ],
+    "transform": "translate(111.603,93.3013) scale(-1,1) rotate(30) scale(1) translate(-50,-50)"
+  },
   "aspect-mismatch|a4p-plain": {
     "ink_bounds_mm": [
       60.0,
@@ -284,6 +306,28 @@
       90.0
     ],
     "transform": "translate(65,55) rotate(0) scale(1) translate(-60,-45)"
+  },
+  "fill-only|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      44.641,
+      27.321,
+      126.603,
+      109.282
+    ],
+    "layers": [
+      "Layerless elements"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      120.0,
+      90.0
+    ],
+    "transform": "translate(74.4615,68.9711) scale(-1,1) rotate(30) scale(1) translate(-60,-45)"
   },
   "fill-only|a4p-plain": {
     "ink_bounds_mm": [
@@ -505,6 +549,28 @@
     ],
     "transform": "translate(505,360) rotate(0) scale(1) translate(-500,-350)"
   },
+  "ink-in-corner|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      819.064,
+      13.66,
+      887.365,
+      81.962
+    ],
+    "layers": [
+      "art"
+    ],
+    "normalized": false,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      1000.0,
+      700.0
+    ],
+    "transform": "translate(608.013,553.109) scale(-1,1) rotate(30) scale(1) translate(-500,-350)"
+  },
   "ink-in-corner|a4p-plain": {
     "ink_bounds_mm": [
       10.0,
@@ -725,6 +791,28 @@
     ],
     "transform": "translate(55,50) rotate(0) scale(1) translate(-50,-40)"
   },
+  "ink-overflows-canvas|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      10.0,
+      17.321,
+      126.603,
+      119.282
+    ],
+    "layers": [
+      "art"
+    ],
+    "normalized": false,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      100.0,
+      80.0
+    ],
+    "transform": "translate(63.3013,59.641) scale(-1,1) rotate(30) scale(1) translate(-50,-40)"
+  },
   "ink-overflows-canvas|a4p-plain": {
     "ink_bounds_mm": [
       0.0,
@@ -772,7 +860,7 @@
   "ink-overflows-canvas|a4p-rot90": {
     "ink_bounds_mm": [
       -0.0,
-      -0.0,
+      0.0,
       60.0,
       100.0
     ],
@@ -860,7 +948,7 @@
   "ink-overflows-canvas|portraitbed-autorotate": {
     "ink_bounds_mm": [
       -0.0,
-      -0.0,
+      0.0,
       60.0,
       100.0
     ],
@@ -947,6 +1035,29 @@
       60.0
     ],
     "transform": "translate(55,40) rotate(0) scale(1) translate(-50,-30)"
+  },
+  "layer-id-collision|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      13.66,
+      13.66,
+      92.942,
+      70.981
+    ],
+    "layers": [
+      "Contours",
+      "2 Layer 1"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      100.0,
+      60.0
+    ],
+    "transform": "translate(58.3013,50.9808) scale(-1,1) rotate(30) scale(1) translate(-50,-30)"
   },
   "layer-id-collision|a4p-plain": {
     "ink_bounds_mm": [
@@ -1175,6 +1286,28 @@
     ],
     "transform": "translate(110,158.5) rotate(0) scale(1) translate(-105,-148.5)"
   },
+  "mm-canvas|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      27.32,
+      27.321,
+      303.045,
+      334.889
+    ],
+    "layers": [
+      "art"
+    ],
+    "normalized": false,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      210.0,
+      297.0
+    ],
+    "transform": "translate(165.183,181.105) scale(-1,1) rotate(30) scale(1) translate(-105,-148.5)"
+  },
   "mm-canvas|a4p-plain": {
     "ink_bounds_mm": [
       20.0,
@@ -1400,6 +1533,30 @@
       75.0
     ],
     "transform": "translate(55,47.5) rotate(0) scale(1) translate(-50,-37.5)"
+  },
+  "multi-layer|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      6.83,
+      6.83,
+      117.272,
+      108.122
+    ],
+    "layers": [
+      "outline",
+      "detail",
+      "signature"
+    ],
+    "normalized": false,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      100.0,
+      75.0
+    ],
+    "transform": "translate(62.0513,57.476) scale(-1,1) rotate(30) scale(1) translate(-50,-37.5)"
   },
   "multi-layer|a4p-plain": {
     "ink_bounds_mm": [
@@ -1635,6 +1792,28 @@
     ],
     "transform": "translate(105.01,110) rotate(0) scale(1) translate(-100.01,-100)"
   },
+  "near-square|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      27.338,
+      27.321,
+      245.902,
+      245.885
+    ],
+    "layers": [
+      "art"
+    ],
+    "normalized": false,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      200.02,
+      200.0
+    ],
+    "transform": "translate(136.611,136.608) scale(-1,1) rotate(30) scale(1) translate(-100.01,-100)"
+  },
   "near-square|a4p-plain": {
     "ink_bounds_mm": [
       20.0,
@@ -1855,6 +2034,28 @@
     ],
     "transform": "translate(110,158.5) rotate(0) scale(1) translate(-105,-148.5)"
   },
+  "no-size-at-all|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      158.952,
+      0.0,
+      195.095,
+      36.143
+    ],
+    "layers": [
+      "Layerless elements"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      null,
+      null
+    ],
+    "transform": "translate(165.183,181.105) scale(-1,1) rotate(30) scale(1) translate(-105,-148.5)"
+  },
   "no-size-at-all|a4p-plain": {
     "ink_bounds_mm": [
       0.0,
@@ -2074,6 +2275,28 @@
       100.0
     ],
     "transform": "translate(80,60) rotate(0) scale(1) translate(-75,-50)"
+  },
+  "no-viewbox|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      99.148,
+      3.614,
+      139.519,
+      39.143
+    ],
+    "layers": [
+      "Layerless elements"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      150.0,
+      100.0
+    ],
+    "transform": "translate(89.9519,80.8013) scale(-1,1) rotate(30) scale(1) translate(-75,-50)"
   },
   "no-viewbox|a4p-plain": {
     "ink_bounds_mm": [
@@ -2297,6 +2520,29 @@
       70.0
     ],
     "transform": "translate(55,45) rotate(0) scale(1) translate(-50,-35)"
+  },
+  "orphan-content|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      13.66,
+      13.66,
+      110.442,
+      101.292
+    ],
+    "layers": [
+      "art",
+      "Layerless elements"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      100.0,
+      70.0
+    ],
+    "transform": "translate(60.8013,55.3109) scale(-1,1) rotate(30) scale(1) translate(-50,-35)"
   },
   "orphan-content|a4p-plain": {
     "ink_bounds_mm": [
@@ -2525,6 +2771,28 @@
     ],
     "transform": "translate(137.292,92.0208) rotate(0) scale(0.264583) translate(-500,-310)"
   },
+  "percent-size|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      3.614,
+      3.614,
+      307.542,
+      270.742
+    ],
+    "layers": [
+      "Layerless elements"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      264.583,
+      164.042
+    ],
+    "transform": "translate(155.578,137.178) scale(-1,1) rotate(30) scale(0.264583) translate(-500,-310)"
+  },
   "percent-size|a4p-plain": {
     "ink_bounds_mm": [
       2.646,
@@ -2747,6 +3015,29 @@
       65.0
     ],
     "transform": "translate(55,42.5) rotate(0) scale(1) translate(-50,-32.5)"
+  },
+  "plain-groups|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      6.83,
+      6.83,
+      112.272,
+      99.462
+    ],
+    "layers": [
+      "frame",
+      "marks"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      100.0,
+      65.0
+    ],
+    "transform": "translate(59.5513,53.1458) scale(-1,1) rotate(30) scale(1) translate(-50,-32.5)"
   },
   "plain-groups|a4p-plain": {
     "ink_bounds_mm": [
@@ -2975,6 +3266,28 @@
     ],
     "transform": "translate(83.7506,121.375) rotate(0) scale(0.264583) translate(-297.64,-420.945)"
   },
+  "pt-comma-viewbox|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      57.975,
+      36.143,
+      206.091,
+      213.312
+    ],
+    "layers": [
+      "Layer_1"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      157.501,
+      222.75
+    ],
+    "transform": "translate(123.888,135.829) scale(-1,1) rotate(30) scale(0.264583) translate(-297.64,-420.945)"
+  },
   "pt-comma-viewbox|a4p-plain": {
     "ink_bounds_mm": [
       26.458,
@@ -3194,6 +3507,28 @@
       158.75
     ],
     "transform": "translate(110.833,89.375) rotate(0) scale(0.264583) translate(-400,-300)"
+  },
+  "px-canvas|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      18.071,
+      18.071,
+      244.612,
+      225.243
+    ],
+    "layers": [
+      "art"
+    ],
+    "normalized": false,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      211.667,
+      158.75
+    ],
+    "transform": "translate(131.342,121.657) scale(-1,1) rotate(30) scale(0.264583) translate(-400,-300)"
   },
   "px-canvas|a4p-plain": {
     "ink_bounds_mm": [
@@ -3415,6 +3750,28 @@
     ],
     "transform": "translate(105,110) rotate(0) scale(1) translate(-100,-100)"
   },
+  "square|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      27.32,
+      27.321,
+      245.885,
+      245.885
+    ],
+    "layers": [
+      "art"
+    ],
+    "normalized": false,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      200.0,
+      200.0
+    ],
+    "transform": "translate(136.603,136.603) scale(-1,1) rotate(30) scale(1) translate(-100,-100)"
+  },
   "square|a4p-plain": {
     "ink_bounds_mm": [
       20.0,
@@ -3620,6 +3977,23 @@
     ],
     "transform": "translate(110,158.5) rotate(0) scale(1) translate(-105,-148.5)"
   },
+  "text-only|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": null,
+    "layers": [
+      "Layerless elements"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      210.0,
+      297.0
+    ],
+    "transform": "translate(165.183,181.105) scale(-1,1) rotate(30) scale(1) translate(-105,-148.5)"
+  },
   "text-only|a4p-plain": {
     "ink_bounds_mm": null,
     "layers": [
@@ -3804,6 +4178,28 @@
       100.0
     ],
     "transform": "translate(65,60) rotate(0) scale(1) translate(-0,-0)"
+  },
+  "viewbox-offset|a4p-mirrorh-rot30": {
+    "ink_bounds_mm": [
+      22.32,
+      18.66,
+      131.603,
+      127.942
+    ],
+    "layers": [
+      "Layerless elements"
+    ],
+    "normalized": true,
+    "page": [
+      "210mm",
+      "297mm",
+      "0 0 210 297"
+    ],
+    "size_mm": [
+      120.0,
+      100.0
+    ],
+    "transform": "translate(76.9615,73.3013) scale(-1,1) rotate(30) scale(1) translate(-0,-0)"
   },
   "viewbox-offset|a4p-plain": {
     "ink_bounds_mm": [

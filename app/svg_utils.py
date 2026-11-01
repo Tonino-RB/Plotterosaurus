@@ -1085,6 +1085,8 @@ def _placement_for(
     transform_offset_x_mm: float,
     transform_offset_y_mm: float,
     machine_auto_rotate: str,
+    transform_mirror_x: bool = False,
+    transform_mirror_y: bool = False,
 ) -> placement.Placement:
     """Read the document's own geometry off ``root`` and resolve a placement.
 
@@ -1102,6 +1104,8 @@ def _placement_for(
         transform_rotation_deg=transform_rotation_deg,
         transform_offset_x_mm=transform_offset_x_mm,
         transform_offset_y_mm=transform_offset_y_mm,
+        transform_mirror_x=transform_mirror_x,
+        transform_mirror_y=transform_mirror_y,
         machine_auto_rotate=machine_auto_rotate,
     )
 
@@ -1217,6 +1221,8 @@ def ink_bounds_mm(
     transform_rotation_deg: float = 0.0,
     transform_offset_x_mm: float = 0.0,
     transform_offset_y_mm: float = 0.0,
+    transform_mirror_x: bool = False,
+    transform_mirror_y: bool = False,
     machine_auto_rotate: str = placement.AUTO_ROTATE_OFF,
     rect: tuple[float, float, float, float] | None = None,
     rect_known: bool = False,
@@ -1253,6 +1259,8 @@ def ink_bounds_mm(
         margin_top_mm, margin_right_mm, margin_bottom_mm, margin_left_mm,
         fit_content, transform_scale, transform_rotation_deg,
         transform_offset_x_mm, transform_offset_y_mm, machine_auto_rotate,
+        transform_mirror_x=transform_mirror_x,
+        transform_mirror_y=transform_mirror_y,
     )
     return place.doc_mm_rect_to_page(*rect)
 
@@ -1271,6 +1279,8 @@ def transform_to_paper(
     transform_rotation_deg: float = 0.0,
     transform_offset_x_mm: float = 0.0,
     transform_offset_y_mm: float = 0.0,
+    transform_mirror_x: bool = False,
+    transform_mirror_y: bool = False,
     machine_auto_rotate: str = placement.AUTO_ROTATE_OFF,
 ) -> None:
     """Write a new SVG sized to the paper, with the source content wrapped in
@@ -1286,6 +1296,8 @@ def transform_to_paper(
         margin_top_mm, margin_right_mm, margin_bottom_mm, margin_left_mm,
         fit_content, transform_scale, transform_rotation_deg,
         transform_offset_x_mm, transform_offset_y_mm, machine_auto_rotate,
+        transform_mirror_x=transform_mirror_x,
+        transform_mirror_y=transform_mirror_y,
     )
 
     nsmap = {k: v for k, v in root.nsmap.items() if k}

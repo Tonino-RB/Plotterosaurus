@@ -252,6 +252,8 @@ def _stage_preview_cache_key(svg_path: Path, stage: dict, job: dict,
         "tr": job.get("transform_rotation_deg", 0.0),
         "tx": job.get("transform_offset_x_mm", 0.0),
         "ty": job.get("transform_offset_y_mm", 0.0),
+        "mx": job.get("transform_mirror_x", False),
+        "my": job.get("transform_mirror_y", False),
         "model": config.PLOTTER_MODEL,
         # The active machine is an input to the estimate, not just to the
         # plot: the bed is what the simulation clips against (see
@@ -810,6 +812,8 @@ def _compute_stage_preview(job: dict, svg_path: Path, stage: dict, include_orpha
             transform_rotation_deg=job.get("transform_rotation_deg", 0.0),
             transform_offset_x_mm=job.get("transform_offset_x_mm", 0.0),
             transform_offset_y_mm=job.get("transform_offset_y_mm", 0.0),
+            transform_mirror_x=job.get("transform_mirror_x", False),
+            transform_mirror_y=job.get("transform_mirror_y", False),
             machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
         )
     except Exception:
@@ -1109,6 +1113,8 @@ def _job_ink_bounds(job: dict, svg_path: Path
         transform_rotation_deg=job.get("transform_rotation_deg", 0.0),
         transform_offset_x_mm=job.get("transform_offset_x_mm", 0.0),
         transform_offset_y_mm=job.get("transform_offset_y_mm", 0.0),
+        transform_mirror_x=job.get("transform_mirror_x", False),
+        transform_mirror_y=job.get("transform_mirror_y", False),
         machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
         rect=cached_rect, rect_known=True,
     )
@@ -2104,6 +2110,8 @@ def _run_calibration_phase(job_id: str, svg_path: Path) -> None:
             transform_rotation_deg=job.get("transform_rotation_deg", 0.0),
             transform_offset_x_mm=job.get("transform_offset_x_mm", 0.0),
             transform_offset_y_mm=job.get("transform_offset_y_mm", 0.0),
+            transform_mirror_x=job.get("transform_mirror_x", False),
+            transform_mirror_y=job.get("transform_mirror_y", False),
             machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
         )
         # The run's own absorb scale, not one measured from the calibration
@@ -2177,6 +2185,8 @@ def _run_calibration_file_phase(job_id: str, filename: str) -> None:
             transform_rotation_deg=job.get("transform_rotation_deg", 0.0),
             transform_offset_x_mm=job.get("transform_offset_x_mm", 0.0),
             transform_offset_y_mm=job.get("transform_offset_y_mm", 0.0),
+            transform_mirror_x=job.get("transform_mirror_x", False),
+            transform_mirror_y=job.get("transform_mirror_y", False),
             # Reconcile the calibration file's orientation to the job's paper
             # regardless of the machine-wide auto-rotate setting: any value
             # other than "off" makes _auto_rotation_deg rotate mismatched
@@ -2544,6 +2554,8 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                     transform_rotation_deg=job.get("transform_rotation_deg", 0.0),
                     transform_offset_x_mm=job.get("transform_offset_x_mm", 0.0),
                     transform_offset_y_mm=job.get("transform_offset_y_mm", 0.0),
+                    transform_mirror_x=job.get("transform_mirror_x", False),
+                    transform_mirror_y=job.get("transform_mirror_y", False),
                     machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
                 )
                 stage_machine = config.active_machine()

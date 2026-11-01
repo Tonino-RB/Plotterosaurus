@@ -47,6 +47,11 @@ SCENARIOS: list[dict] = [
      "paper": (210, 297), "rot": 45.0, "fit": True},
     {"id": "a4p-scale-offset",
      "paper": (210, 297), "scale": 0.5, "offset": (20, -10)},
+    # One mirror case, with a rotation, so the row pins the composition order
+    # (mirror outside the rotate) as well as the flip itself — and mirroring
+    # only one axis is what keeps x and y from being swappable.
+    {"id": "a4p-mirrorh-rot30",
+     "paper": (210, 297), "rot": 30.0, "mirror": (True, False)},
     {"id": "a5p-fit-margins",
      "paper": (148, 210), "margins": (8, 8, 8, 8), "fit": True},
     # Auto-rotate policies. The paper is handed in already swapped by the
@@ -68,6 +73,7 @@ def _scenario(s: dict) -> dict:
         "scale": s.get("scale", 1.0),
         "rot": s.get("rot", 0.0),
         "offset": s.get("offset", (0.0, 0.0)),
+        "mirror": s.get("mirror", (False, False)),
         "auto_rotate": s.get("auto_rotate", "off"),
     }
 
@@ -105,6 +111,7 @@ def run_case(case_id: str, workdir: Path) -> dict:
     paper_w, paper_h = scenario["paper"]
     mt, mr, mb, ml = scenario["margins"]
     off_x, off_y = scenario["offset"]
+    mirror_x, mirror_y = scenario["mirror"]
     placement = dict(
         paper_width_mm=paper_w, paper_height_mm=paper_h,
         margin_top_mm=mt, margin_right_mm=mr,
@@ -113,6 +120,7 @@ def run_case(case_id: str, workdir: Path) -> dict:
         transform_scale=scenario["scale"],
         transform_rotation_deg=scenario["rot"],
         transform_offset_x_mm=off_x, transform_offset_y_mm=off_y,
+        transform_mirror_x=mirror_x, transform_mirror_y=mirror_y,
         machine_auto_rotate=scenario["auto_rotate"],
     )
 

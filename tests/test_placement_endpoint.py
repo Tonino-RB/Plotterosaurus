@@ -101,6 +101,11 @@ def test_all_numbers_are_plain_json(client, job):
     {"fit_content": True, "transform_rotation_deg": 45.0},
     {"transform_scale": 0.5, "transform_offset_x_mm": 20.0, "transform_offset_y_mm": -10.0},
     {"margin_top_mm": 10.0, "margin_left_mm": 15.0, "fit_content": True},
+    # A mirror has to reach the engine from the wire too — the flip moves the
+    # ink rectangle without moving the footprint, so a dropped flag would
+    # leave the bounds overlay pointing at the unmirrored artwork.
+    {"transform_mirror_x": True},
+    {"transform_mirror_y": True, "transform_rotation_deg": 30.0},
 ])
 def test_ink_matches_what_the_plot_will_do(client, job, overrides):
     """The whole point of the endpoint. If this drifts, the preview is lying
@@ -122,6 +127,8 @@ def test_ink_matches_what_the_plot_will_do(client, job, overrides):
         transform_rotation_deg=query.get("transform_rotation_deg", 0.0),
         transform_offset_x_mm=query.get("transform_offset_x_mm", 0.0),
         transform_offset_y_mm=query.get("transform_offset_y_mm", 0.0),
+        transform_mirror_x=query.get("transform_mirror_x", False),
+        transform_mirror_y=query.get("transform_mirror_y", False),
         machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
     )
     got = (ink["left_mm"], ink["top_mm"],

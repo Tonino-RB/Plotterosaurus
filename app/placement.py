@@ -27,6 +27,12 @@ The placement rules it encodes:
 - **Auto-rotate turns the artwork with the page.** A machine profile that
   forces an orientation rotates the content to match, or it would just sit
   sideways in a swapped page.
+- **Mirroring flips the result, about its own centre.** A mirror is applied
+  in page space, after rotation, around the footprint's centre — so the
+  on-page image is exactly the flipped version of the unmirrored one and the
+  artwork stays where it was put. Mirroring about the page's own axes would
+  fling it off the sheet, and mirroring the content *before* rotation would
+  make a flip silently change which way a rotated design leans.
 - **`meet`, not stretch.** The viewBox-to-viewport mapping is SVG's default
   ``preserveAspectRatio="xMidYMid meet"``: one uniform scale, the smaller of
   the two axis ratios, centred.
@@ -56,6 +62,8 @@ class Placement:
     """
 
     rotation_deg: float          # auto-rotate + the job's own rotation
+    mirror_x: float              # -1.0 when mirrored left<->right, else 1.0
+    mirror_y: float              # -1.0 when mirrored top<->bottom, else 1.0
     fit_scale: float             # from "fit to page"; 1.0 when off
     mm_scale: float              # document mm -> page mm
     user_scale: float            # viewBox user units -> page mm
@@ -71,8 +79,14 @@ class Placement:
     def group_transform(self) -> str:
         """The ``transform`` attribute for the group wrapping the source
         content, in the output SVG's mm coordinate space."""
+        # Only emitted when it does something: an unmirrored placement writes
+        # the same transform it always has, so nothing downstream of here sees
+        # a change until a mirror is actually switched on.
+        mirror = ("" if (self.mirror_x, self.mirror_y) == (1.0, 1.0)
+                  else f"scale({self.mirror_x},{self.mirror_y}) ")
         return (
             f"translate({self.center_x_mm},{self.center_y_mm}) "
+            + mirror +
             f"rotate({self.rotation_deg}) "
             f"scale({self.user_scale}) "
             f"translate({-self.vb_center_x},{-self.vb_center_y})"
@@ -84,9 +98,11 @@ class Placement:
         cos_r, sin_r = math.cos(rad), math.sin(rad)
         dx = (x_mm - self.doc_center_x_mm) * self.mm_scale
         dy = (y_mm - self.doc_center_y_mm) * self.mm_scale
+        # Rotate, then mirror — the same order group_transform composes, so a
+        # measured rectangle and the plotted geometry cannot disagree.
         return (
-            self.center_x_mm + dx * cos_r - dy * sin_r,
-            self.center_y_mm + dx * sin_r + dy * cos_r,
+            self.center_x_mm + self.mirror_x * (dx * cos_r - dy * sin_r),
+            self.center_y_mm + self.mirror_y * (dx * sin_r + dy * cos_r),
         )
 
     def doc_mm_rect_to_page(self, xmin: float, ymin: float,
@@ -144,6 +160,8 @@ def compute(
     transform_rotation_deg: float = 0.0,
     transform_offset_x_mm: float = 0.0,
     transform_offset_y_mm: float = 0.0,
+    transform_mirror_x: bool = False,
+    transform_mirror_y: bool = False,
     machine_auto_rotate: str = AUTO_ROTATE_OFF,
 ) -> Placement:
     """Resolve a placement.
@@ -198,6 +216,10 @@ def compute(
 
     return Placement(
         rotation_deg=rotation_deg,
+        # A mirror leaves every size on this record alone: the footprint is an
+        # axis-aligned box, and flipping it about its own centre is identity.
+        mirror_x=-1.0 if transform_mirror_x else 1.0,
+        mirror_y=-1.0 if transform_mirror_y else 1.0,
         fit_scale=fit_scale,
         mm_scale=mm_scale,
         user_scale=mm_scale * vb_to_mm,

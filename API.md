@@ -421,6 +421,7 @@ Editable fields:
 | `transform_scale` | number | 0.01–5.0 |
 | `transform_rotation_deg` | number | 0–360 |
 | `transform_offset_x_mm`, `transform_offset_y_mm` | number | |
+| `transform_mirror_x`, `transform_mirror_y` | bool | Flip the artwork left↔right / top↔bottom. Applied after the rotation, about the artwork's own centre, so a mirror changes nothing about where it sits or how big it is. |
 | `speed_pendown`, `speed_penup` | int | 1–110 |
 | `acceleration` | int | 1–100 — pen-down acceleration. |
 | `acceleration_penup` | int | 1–100 — pen-up acceleration, set independently of `acceleration`. |
@@ -463,7 +464,7 @@ No body. Puts a finished or cancelled job back to `ready`, clearing its stages, 
 
 #### `POST /api/v1/jobs/{job_id}/placement` — preview a placement
 
-Body: any of `{"transform_scale", "transform_rotation_deg", "transform_offset_x_mm", "transform_offset_y_mm", "fit_content"}`. Returns where the artwork would land on the page for those values, without storing them — the same answer the plot itself uses (see `app/placement.py`). **`409 Conflict`** if the job is active.
+Body: any of `{"transform_scale", "transform_rotation_deg", "transform_offset_x_mm", "transform_offset_y_mm", "transform_mirror_x", "transform_mirror_y", "fit_content"}`. Returns where the artwork would land on the page for those values, without storing them — the same answer the plot itself uses (see `app/placement.py`). **`409 Conflict`** if the job is active.
 
 #### `DELETE /api/v1/jobs/{job_id}` — remove
 

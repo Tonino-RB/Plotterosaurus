@@ -1136,6 +1136,28 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 .nudge-axis { display: flex; align-items: center; gap: 0.35rem; }
 .nudge-axis-label { font-weight: 600; width: 1em; text-align: center; }
 .nudge-readout { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; }
+/* Transform section: the mirror toggles and "centre on page". The two mirrors
+   are stateful, so they keep the accent while they are on — the preview shows
+   the flip, but a flipped drawing can look plausibly unflipped. */
+.transform-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+.transform-action {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+  background: var(--border);
+  color: var(--text);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.transform-action:hover { background: var(--border-dark); }
+.transform-action[aria-pressed="true"] { background: var(--accent); }
+.transform-action[aria-pressed="true"]:hover { background: var(--accent-dark); }
+
 .nudge-btn { padding: 0.25rem 0.5rem; background: var(--border); border: 0; border-radius: 4px; cursor: pointer; }
 .nudge-btn:hover { background: var(--border-dark); }
 .nudge-btn:active { background: var(--accent-dark); color: var(--text); }

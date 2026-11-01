@@ -908,6 +908,8 @@ class PlacementQuery(BaseModel):
     transform_rotation_deg: float = 0.0
     transform_offset_x_mm: float = 0.0
     transform_offset_y_mm: float = 0.0
+    transform_mirror_x: bool = False
+    transform_mirror_y: bool = False
     layer_indices: list[int] | None = None
     # Off by default, and that default is load-bearing. Placement itself is
     # arithmetic over the document's size and viewBox — microseconds. The ink
@@ -992,6 +994,8 @@ def get_job_placement(job_id: str, req: PlacementQuery):
         transform_rotation_deg=req.transform_rotation_deg,
         transform_offset_x_mm=req.transform_offset_x_mm,
         transform_offset_y_mm=req.transform_offset_y_mm,
+        transform_mirror_x=req.transform_mirror_x,
+        transform_mirror_y=req.transform_mirror_y,
         machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
     )
 
@@ -1169,6 +1173,8 @@ class JobCreate(_OptimizeCreateFields, _GridCreateFields):
     transform_rotation_deg: float = 0.0
     transform_offset_x_mm: float = 0.0
     transform_offset_y_mm: float = 0.0
+    transform_mirror_x: bool = False
+    transform_mirror_y: bool = False
     speed_pendown: int = 25
     speed_penup: int = 75
     acceleration: int = 75
@@ -1365,6 +1371,7 @@ _NON_NULLABLE_JOB_FIELDS = frozenset({
     "margin_top_mm", "margin_right_mm", "margin_bottom_mm", "margin_left_mm",
     "transform_scale", "transform_rotation_deg",
     "transform_offset_x_mm", "transform_offset_y_mm",
+    "transform_mirror_x", "transform_mirror_y",
     "fit_content", "pause_between_layers", "skip_same_pen_pause", "layer_mode",
     "delete_on_complete", "disable_motors_on_complete", "record_plot",
     "layer_selections", "layer_styles",
@@ -1445,6 +1452,8 @@ class JobUpdate(_OptimizeOptionalFields, _GridOptionalFields):
     transform_rotation_deg: float | None = None
     transform_offset_x_mm: float | None = None
     transform_offset_y_mm: float | None = None
+    transform_mirror_x: bool | None = None
+    transform_mirror_y: bool | None = None
     speed_pendown: int | None = None
     speed_penup: int | None = None
     acceleration: int | None = None
@@ -1998,6 +2007,8 @@ async def api_create_job(file: UploadFile = File(...),
         "transform_rotation_deg": 0.0,
         "transform_offset_x_mm": 0.0,
         "transform_offset_y_mm": 0.0,
+        "transform_mirror_x": False,
+        "transform_mirror_y": False,
         "speed_pendown": pick(meta.speed_pendown, config.SPEED_PENDOWN_DEFAULT),
         "speed_penup": pick(meta.speed_penup, config.SPEED_PENUP_DEFAULT),
         "acceleration": pick(meta.acceleration, config.ACCELERATION_DEFAULT),
