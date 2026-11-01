@@ -128,6 +128,7 @@
   "upload.files_skipped": "{count} file sono stati saltati — sono accettati solo file .svg.",
   "apierror.no_layers": "Questo SVG non contiene layer di Inkscape. Aprilo in Inkscape, aggiungi almeno un layer ed esportalo di nuovo.",
   "upload.failed": "Caricamento fallito: {message}",
+  "queue.title": "Coda",
   "queue.empty": "Trascina un SVG qui sopra, o scegline uno dalla libreria.",
   "msg.awaiting_pen_change": "Cambia la penna se necessario, poi clicca Continua per il prossimo layer.",
   "msg.awaiting_pen_change_to": "Cambia la penna con «{pen}», poi clicca Continua per il prossimo layer.",

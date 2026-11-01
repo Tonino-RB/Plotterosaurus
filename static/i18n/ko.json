@@ -128,6 +128,7 @@
   "upload.files_skipped": "{count}개 파일을 건너뛰었어요 — .svg 파일만 허용돼요.",
   "apierror.no_layers": "이 SVG에는 Inkscape 레이어가 없어요. Inkscape에서 열어 레이어를 하나 이상 추가하고 다시 내보내세요.",
   "upload.failed": "업로드 실패: {message}",
+  "queue.title": "대기열",
   "queue.empty": "위에 SVG를 끌어다 놓거나 라이브러리에서 선택하세요.",
   "msg.awaiting_pen_change": "필요하면 펜을 교체한 뒤 다음 레이어를 위해 계속을 클릭하세요.",
   "msg.awaiting_pen_change_to": "펜을 “{pen}”(으)로 교체한 뒤 다음 레이어를 위해 계속을 클릭하세요.",

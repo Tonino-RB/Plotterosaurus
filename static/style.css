@@ -164,7 +164,13 @@ body > header h1 { margin: 0; font-size: 1.25rem; font-weight: 500; color: var(-
 .app-logo-icon svg { width: 100%; height: 100%; display: block; }
 .header-right .icon-btn { color: var(--header-fg); }
 .version { opacity: 0.5; font-size: 0.8em; margin-left: 0.25rem; }
-.header-right { display: flex; align-items: center; gap: 0.6rem; }
+/* Wraps at every width, not just on a phone. The header gained a theme and a
+   layout button, and with seven icons plus the status pill a no-wrap flex row
+   simply pushes the last ones off the right edge on a narrow window — which
+   is how the camera and draw-stream buttons went missing rather than being
+   hidden. Wrapping costs nothing on a wide screen and cannot overflow. */
+.header-right { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; justify-content: flex-end; }
+body > header { flex-wrap: wrap; gap: 0.5rem 1rem; }
 .icon-btn {
   background: transparent;
   border: 0;
@@ -464,8 +470,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
    first. `main`'s padding comes in too — 1.5rem a side costs 48px of a
    390px screen. */
 @media (max-width: 720px) {
-  body > header { flex-wrap: wrap; gap: 0.6rem 1rem; padding: 0.75rem 1rem; }
-  .header-right { flex-wrap: wrap; row-gap: 0.4rem; }
+  body > header { padding: 0.75rem 1rem; }
   main { padding: 1rem 0.75rem; }
   .modal-card { padding: 1rem; }
 }
@@ -792,10 +797,15 @@ label.inline-check input[type="checkbox"] { margin: 0; }
 }
 .segmented button {
   flex: 1;
+  /* min-width: 0 is the fix, not the ellipsis — the same reason the job
+     filename carries it. A flex item defaults to min-width: auto, its
+     min-content width, so "Landscape" refuses to shrink and .segmented's
+     overflow: hidden clips it out of the frame instead. */
+  min-width: 0;
   background: var(--surface);
   color: var(--text);
   border: 0;
-  padding: 0 1rem;
+  padding: 0 0.6rem;
   height: 2.35rem;
   font-size: 0.9rem;
   cursor: pointer;
@@ -1610,48 +1620,96 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 .job-card.readonly .col-form [data-section="parameters"] { opacity: 1; }
 
 /* ───── Console layout ──────────────────────────────────────────────────────
-   A different shell for the same DOM. One job is the focus and app.js moves
-   its own .col-preview and .col-form into #console-bed and #console-inspector;
-   everything else keeps its place and this grid puts it in the rail.
-
-   Off by default: body.console-mode is what turns it on, so the stacked
-   layout above is untouched and the two can be compared on the same install. */
-#console-bed, #console-inspector { display: none; }
+   A different shell for the same DOM. Nothing is ever moved: the cards stay
+   in #queue-list, the console places that list in the centre, and only the
+   selected card is shown. The rail is its own list, because a card cannot be
+   in the rail and on the stage at once — and the rail has to go on listing a
+   job whose card is open in the centre. */
+#console-rail { display: none; }
+#console-rail[hidden] { display: none; }
 
 @media (min-width: 1024px) {
+  /* Left column: drop zone + library on top, the job rail under them. Right
+     column: the stage. Each left-hand block has its own row — an earlier
+     version put two of them in one grid area, where they rendered on top of
+     each other. */
   body.console-mode main {
     display: grid;
-    grid-template-columns: 300px minmax(0, 1fr) 360px;
-    grid-template-areas: "rail bed inspector";
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "upload stage"
+      "rail   stage";
     gap: 1rem;
     max-width: none;
     align-items: start;
     padding: 1rem 1rem 5.5rem;
-    min-height: calc(100vh - 4rem);
   }
-  body.console-mode #console-bed { display: block; grid-area: bed; position: sticky; top: 1rem; }
-  body.console-mode #console-inspector { display: block; grid-area: inspector; }
-  body.console-mode #upload-section { grid-area: rail; }
-  body.console-mode #queue-section { grid-area: rail; margin-top: 0; }
+  body.console-mode #upload-section { grid-area: upload; min-width: 0; }
+  body.console-mode #console-rail   { grid-area: rail; display: block; min-width: 0; }
+  body.console-mode #queue-section  { grid-area: stage; min-width: 0; margin-top: 0; }
 
-  /* The rail stacks the library over the queue; both scroll with the page. */
-  body.console-mode main > #upload-section { align-self: start; }
-  body.console-mode .upload-columns { grid-template-columns: 1fr; }
-  body.console-mode #queue-section { align-self: start; margin-top: 23rem; }
+  /* The rail is one narrow column, so the drop zone sits above the library
+     rather than beside it. #library-panel carries height:160px to line up
+     with the drop zone side by side; stacked there is nothing to line up
+     with, and 160px makes a browsing list three rows tall. */
+  body.console-mode .upload-columns { grid-template-columns: 1fr; gap: 0.75rem; }
+  body.console-mode .drop-zone { height: 108px; }
+  body.console-mode #library-panel { height: auto; max-height: 24rem; min-height: 12rem; }
+  body.console-mode #library-list { flex: 1; min-height: 0; }
 
-  /* The bed is the point of this layout, so it gets the height. */
-  body.console-mode #console-bed .svg-preview { height: min(70vh, 760px); }
-  body.console-mode #console-bed .preview-frame { width: 100%; }
+  /* One job on the stage at a time. */
+  body.console-mode #queue-list .job-card { display: none; }
+  body.console-mode #queue-list .job-card.console-focus { display: block; margin: 0; }
+  body.console-mode #queue-list .job-card.console-focus .job-body { display: block; }
+  body.console-mode #queue-list .job-card.console-focus .job-card-head { cursor: default; }
+  body.console-mode #queue-list .job-card.console-focus .job-card-head .card-section-caret { display: none; }
+  body.console-mode #queue-empty { grid-area: stage; }
 
-  /* The focused job's card keeps only its header in the queue, since its two
-     columns are now across the page. */
-  body.console-mode .job-card.active .job-body,
-  body.console-mode .job-card .columns:empty { display: none; }
+  /* The stage: the card's two columns side by side — bed, then inspector. */
+  body.console-mode .job-card.console-focus .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 1rem;
+    align-items: start;
+  }
+  body.console-mode .job-card.console-focus .col-preview { position: sticky; top: 1rem; }
+  body.console-mode .job-card.console-focus .svg-preview { height: min(68vh, 740px); }
 
-  /* The dock. One bar at the bottom holding both the run controls and the
-     machine controls, because "what can I do right now" should be answerable
-     in one place rather than one bar at the top of the page and another at
-     the bottom. app.js moves both in; this only places the result. */
+  /* The rail rows: the list you pick from. */
+  #console-rail .rail-label {
+    display: block;
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    margin-bottom: 0.4rem;
+  }
+  #console-rail-list { list-style: none; margin: 0; padding: 0; display: flex;
+    flex-direction: column; gap: 0.4rem; }
+  .rail-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.15rem 0.5rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .rail-row:hover { border-color: var(--border-dark); }
+  .rail-row.focused { border-color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
+  .rail-name { font-size: 0.85rem; font-weight: 500; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-row .status { font-size: 0.68rem; padding: 0.1rem 0.45rem; justify-self: end; }
+  .rail-meta { grid-column: 1 / -1; font-size: 0.72rem; color: var(--text-faint);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .rail-progress { grid-column: 1 / -1; height: 3px; border-radius: 999px;
+    background: var(--surface-alt); overflow: hidden; margin-top: 0.15rem; }
+  .rail-progress > div { height: 100%; background: var(--accent); }
+
+  /* The dock: one bar at the bottom with both the run and machine controls,
+     because "what can I do right now" should be answerable in one place. */
   body.console-mode #console-dock {
     position: fixed;
     left: 0; right: 0; bottom: 0;
@@ -1666,18 +1724,12 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   }
   body.console-mode #console-dock .controls-bar,
   body.console-mode #console-dock #queue-controls {
-    margin: 0;
-    border: 0;
-    background: transparent;
-    position: static;
+    margin: 0; border: 0; background: transparent; position: static;
     padding: 0.5rem 1rem;
   }
   body.console-mode #console-dock #queue-controls { order: -1; }
   body.console-mode #console-dock .controls-bar { border-top: 1px solid var(--border-soft); }
 
-  /* Exactly one primary, and it looks like it. The rest of the row keeps the
-     weight it has everywhere else, so the dock reads as one obvious move plus
-     the things you might also do. */
   body.console-mode .dock-primary {
     font-size: 1.05rem;
     font-weight: 600;
@@ -1686,10 +1738,19 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   }
 }
 
+/* Below 1024px there is no room for a rail beside a stage, so the console
+   falls back to the stacked layout: every card visible, rail hidden. */
+@media (max-width: 1023px) {
+  body.console-mode main { display: block; }
+  body.console-mode #console-rail { display: none; }
+  body.console-mode #queue-list .job-card { display: block; }
+}
+
 #console-dock[hidden] { display: none; }
 
-/* Below 1024px the console has nowhere to put three zones, so it falls back
-   to the stacked layout rather than inventing a cramped third arrangement. */
+/* Below 1024px the console has nowhere to put two zones plus a rail, so it
+   falls back to the stacked layout rather than inventing a cramped third
+   arrangement. The stage still holds the focused card, so it must show. */
 @media (max-width: 1023px) {
   body.console-mode main { display: block; }
 }
@@ -1774,3 +1835,12 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
     font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   .pr-foot { font-size: 0.78rem; line-height: 1.4; margin: 0.3rem 0 0; }
 }
+
+/* Orientation: an icon that always fits, plus a word when there is room. The
+   inspector column is 360px in the console and the two labels truncated to
+   "Portr…"/"Landsc…" there — the shape of the page says it faster than the
+   word does anyway, so the word is what gives way. */
+.segmented.orientation button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
+.segmented.orientation svg { width: 1rem; height: 1rem; flex: 0 0 auto; }
+body.console-mode .job-card.console-focus .segmented.orientation .seg-label { display: none; }
+.segmented.orientation .seg-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

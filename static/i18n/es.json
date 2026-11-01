@@ -128,6 +128,7 @@
   "upload.files_skipped": "Se omitieron {count} archivos — solo se aceptan archivos .svg.",
   "apierror.no_layers": "Este SVG no contiene ninguna capa de Inkscape. Ábrelo en Inkscape, añade al menos una capa y expórtalo de nuevo.",
   "upload.failed": "Error al subir: {message}",
+  "queue.title": "Cola",
   "queue.empty": "Suelta un SVG arriba o elige uno de la biblioteca.",
   "msg.awaiting_pen_change": "Cambia la pluma si es necesario y luego haz clic en Continuar para la siguiente capa.",
   "msg.awaiting_pen_change_to": "Cambia la pluma a «{pen}» y luego haz clic en Continuar para la siguiente capa.",

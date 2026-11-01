@@ -128,6 +128,7 @@
   "upload.files_skipped": "{count} ficheiros foram ignorados — apenas ficheiros .svg são aceites.",
   "apierror.no_layers": "Este SVG não contém camadas do Inkscape. Abre-o no Inkscape, adiciona pelo menos uma camada e exporta novamente.",
   "upload.failed": "Carregamento falhou: {message}",
+  "queue.title": "Fila",
   "queue.empty": "Larga um SVG acima, ou escolhe um da biblioteca.",
   "msg.awaiting_pen_change": "Troca a caneta se necessário e clica em Continuar para a próxima camada.",
   "msg.awaiting_pen_change_to": "Troca a caneta para «{pen}» e clica em Continuar para a próxima camada.",

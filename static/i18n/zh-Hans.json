@@ -128,6 +128,7 @@
   "upload.files_skipped": "已跳过 {count} 个文件——仅接受 .svg 文件。",
   "apierror.no_layers": "此 SVG 不包含任何 Inkscape 图层。请在 Inkscape 中打开它，至少添加一个图层，然后重新导出。",
   "upload.failed": "上传失败：{message}",
+  "queue.title": "队列",
   "queue.empty": "将 SVG 拖到上方，或从图库中选择。",
   "msg.awaiting_pen_change": "如有需要请换笔，然后点击继续绘制下一图层。",
   "msg.awaiting_pen_change_to": "请将笔更换为“{pen}”，然后点击继续绘制下一图层。",

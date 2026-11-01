@@ -128,6 +128,7 @@
   "upload.files_skipped": "{count} bestanden zijn overgeslagen — alleen .svg-bestanden worden geaccepteerd.",
   "apierror.no_layers": "Deze SVG bevat geen Inkscape-lagen. Open hem in Inkscape, voeg minstens één laag toe en exporteer opnieuw.",
   "upload.failed": "Uploaden mislukt: {message}",
+  "queue.title": "Wachtrij",
   "queue.empty": "Sleep hierboven een SVG, of kies er een uit de bibliotheek.",
   "msg.awaiting_pen_change": "Wissel zo nodig de pen en klik op Doorgaan voor de volgende laag.",
   "msg.awaiting_pen_change_to": "Wissel de pen naar “{pen}” en klik op Doorgaan voor de volgende laag.",

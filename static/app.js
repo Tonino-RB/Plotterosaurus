@@ -95,9 +95,10 @@ renderTheme(currentTheme());
 // Everything else (the queue, the library, the drop zone) stays where it is
 // and the grid puts it in the rail.
 const layoutBtn = $("layout-btn");
-const consoleBed = $("console-bed");
-const consoleInspector = $("console-inspector");
+const consoleRail = $("console-rail");
+const consoleRailList = $("console-rail-list");
 let consoleFocusId = null;
+let consoleUserFocusId = null;
 const consoleDock = $("console-dock");
 
 // Where the dock's occupants live in the stacked layout. Captured once, before
@@ -118,8 +119,7 @@ function syncDock(consoleOn) {
 
 // Direction A's dock has exactly one primary: the state's single next move,
 // never two. applyTopControls already decides which buttons a status shows,
-// so this only names which of them you came to press. It changes no
-// visibility, and outside console mode it changes nothing visible at all.
+// so this only names which of them you came to press.
 function markDockPrimary() {
   const active = serverState.active_id
     ? serverState.queue.find((j) => j.job_id === serverState.active_id)
@@ -146,6 +146,7 @@ function renderLayout(mode) {
   document.body.classList.toggle("console-mode", mode === "console");
   const consoleOn = mode === "console";
   syncDock(consoleOn);
+  consoleRail.hidden = !consoleOn;
   const icon = layoutBtn.querySelector(consoleOn ? ".layout-icon-stack" : ".layout-icon-console");
   const other = layoutBtn.querySelector(consoleOn ? ".layout-icon-console" : ".layout-icon-stack");
   if (icon) icon.hidden = false;
@@ -164,42 +165,86 @@ function applyLayout(mode) {
   renderLayout(mode);
 }
 
-// Put a card's two columns back where they came from. .columns only ever holds
-// these two, in this order, so re-appending in order restores it exactly.
-function releaseConsoleCard(card) {
-  if (!card) return;
-  const columns = card.querySelector(".columns");
-  const preview = card.querySelector(".col-preview") || consoleBed.firstElementChild;
-  const form = card.querySelector(".col-form") || consoleInspector.firstElementChild;
-  if (!columns) return;
-  if (preview) columns.appendChild(preview);
-  if (form) columns.appendChild(form);
+// One job on the stage at a time, chosen from the rail.
+//
+// Nothing moves. The cards stay in #queue-list, which the console places in
+// the centre, and only the selected card is shown. An earlier version moved
+// the focused card — or worse, its two columns — out of the list, which broke
+// every card.querySelector() for anything inside it and silently killed the
+// tabs, the transform fields and the bed drag. A card never changes parent.
+//
+// A running plot does not steal the stage: you pick what you are looking at,
+// so a plot can run while you prepare the next job.
+function syncConsole() {
+  const consoleOn = document.body.classList.contains("console-mode");
+  const inQueue = (id) => id && serverState.queue.some((j) => j.job_id === id);
+  consoleFocusId = consoleOn
+    ? ((inQueue(consoleUserFocusId) && consoleUserFocusId)
+       || serverState.active_id
+       || (serverState.queue.find((j) => j.status === "ready") || {}).job_id
+       || null)
+    : null;
+  for (const [id, card] of cardEls) {
+    card.classList.toggle("console-focus", consoleOn && id === consoleFocusId);
+  }
+  renderConsoleRail();
 }
 
-function syncConsole() {
-  if (!document.body.classList.contains("console-mode")) {
-    if (consoleFocusId) {
-      releaseConsoleCard(cardEls.get(consoleFocusId));
-      consoleFocusId = null;
+function focusConsoleJob(id) {
+  consoleUserFocusId = id;
+  syncConsole();
+}
+
+// The rail. Built here rather than reusing the cards, because a card cannot
+// be in the list and on the stage at once — and the list has to go on showing
+// a job while its card is open in the centre.
+function renderConsoleRail() {
+  if (!consoleRail || consoleRail.hidden) return;
+  consoleRailList.replaceChildren();
+  for (const job of serverState.queue) {
+    const li = document.createElement("li");
+    li.className = "rail-row";
+    li.dataset.id = job.job_id;
+    li.classList.toggle("focused", job.job_id === consoleFocusId);
+    li.classList.toggle("active", job.job_id === serverState.active_id);
+
+    const name = document.createElement("span");
+    name.className = "rail-name";
+    name.textContent = job.name || job.filename || "";
+    name.title = name.textContent;
+
+    const chip = document.createElement("span");
+    chip.className = `status ${job.status}`;
+    chip.textContent = t(`status.${job.status}`);
+
+    const meta = document.createElement("span");
+    meta.className = "rail-meta";
+    const stages = (job.stages || []).length;
+    const est = job.estimated_total_seconds;
+    meta.textContent = [
+      job.paper_size_name || "",
+      stages > 1 ? t("progress.stage", { n: Math.min(stages, (job.current_stage_index || 0) + 1), total: stages }) : "",
+      est ? formatDuration(Math.round(est)) : "",
+    ].filter(Boolean).join(" · ");
+
+    li.append(name, chip, meta);
+
+    if (job.job_id === serverState.active_id) {
+      const total = job.progress_total_seconds || job.estimated_total_seconds || 0;
+      const secs = (job.run_elapsed_seconds || 0)
+        + (job.plotting_started_at && job.status === "plotting"
+           ? Date.now() / 1000 - job.plotting_started_at : 0);
+      const bar = document.createElement("div");
+      bar.className = "rail-progress";
+      const fill = document.createElement("div");
+      fill.style.width = total > 0 ? `${Math.min(100, (secs / total) * 100)}%` : "0%";
+      bar.appendChild(fill);
+      li.appendChild(bar);
     }
-    return;
+
+    li.addEventListener("click", () => focusConsoleJob(job.job_id));
+    consoleRailList.appendChild(li);
   }
-  // The focus: whatever is running, else the job Plot would start — the same
-  // one next_ready_job picks, so the bed shows what the button would do.
-  const focus = serverState.active_id
-    || (serverState.queue.find((j) => j.status === "ready") || {}).job_id
-    || null;
-  if (focus === consoleFocusId && consoleBed.firstElementChild) return;
-  if (consoleFocusId && consoleFocusId !== focus) {
-    releaseConsoleCard(cardEls.get(consoleFocusId));
-  }
-  consoleFocusId = focus;
-  const card = focus ? cardEls.get(focus) : null;
-  if (!card) return;
-  const preview = card.querySelector(".col-preview");
-  const form = card.querySelector(".col-form");
-  if (preview) consoleBed.appendChild(preview);
-  if (form) consoleInspector.appendChild(form);
 }
 
 layoutBtn.addEventListener("click", () => {
@@ -1625,13 +1670,7 @@ function renderQueue() {
   // Remove cards for jobs that no longer exist
   for (const id of Array.from(cardEls.keys())) {
     if (!ids.has(id)) {
-      // Its columns may be living in the console zones rather than in the
-      // card; take them with it, or they outlive the job they describe.
-      if (id === consoleFocusId) {
-        consoleBed.replaceChildren();
-        consoleInspector.replaceChildren();
-        consoleFocusId = null;
-      }
+      if (id === consoleUserFocusId) consoleUserFocusId = null;
       cardEls.get(id).remove();
       cardEls.delete(id);
       cardCtx.delete(id);
@@ -1756,7 +1795,13 @@ function createCardForJob(job) {
   resumeOptimizeExpertStatus(card, job);
 
   // Clicking the card header toggles expansion; action buttons stop propagation.
-  card.querySelector(".job-card-head").addEventListener("click", () => toggleCardExpanded(card));
+  card.querySelector(".job-card-head").addEventListener("click", () => {
+    // On the stage the card is the thing you are working on, so its header is
+    // not a collapse toggle — folding it would leave the centre empty. The
+    // rail is where you change which job that is.
+    if (document.body.classList.contains("console-mode")) return;
+    toggleCardExpanded(card);
+  });
   // Double-click the title to rename the job — which also renames the drawing
   // in the library (see update_job). Only while the job isn't running.
   card.querySelector(".job-filename").addEventListener("dblclick", (e) => {

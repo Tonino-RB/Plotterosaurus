@@ -128,6 +128,7 @@
   "upload.files_skipped": "{count} fichiers ont été ignorés — seuls les fichiers .svg sont acceptés.",
   "apierror.no_layers": "Ce SVG ne contient aucun calque Inkscape. Ouvre-le dans Inkscape, ajoute au moins un calque et réexporte-le.",
   "upload.failed": "Échec de l'import : {message}",
+  "queue.title": "File",
   "queue.empty": "Dépose un SVG ci-dessus, ou choisis-en un dans la bibliothèque.",
   "msg.awaiting_pen_change": "Change le stylo si besoin, puis clique sur Continuer pour le calque suivant.",
   "msg.awaiting_pen_change_to": "Change le stylo pour « {pen} », puis clique sur Continuer pour le calque suivant.",

@@ -128,6 +128,7 @@
   "upload.files_skipped": "{count} Dateien wurden übersprungen — nur .svg-Dateien werden akzeptiert.",
   "apierror.no_layers": "Diese SVG enthält keine Inkscape-Ebenen. Öffne sie in Inkscape, füge mindestens eine Ebene hinzu und exportiere erneut.",
   "upload.failed": "Upload fehlgeschlagen: {message}",
+  "queue.title": "Warteschlange",
   "queue.empty": "Lege oben eine SVG ab oder wähle eine aus der Bibliothek.",
   "msg.awaiting_pen_change": "Wechsle bei Bedarf den Stift, dann klicke auf Weiter für die nächste Ebene.",
   "msg.awaiting_pen_change_to": "Wechsle den Stift zu „{pen}“, dann klicke auf Weiter für die nächste Ebene.",
