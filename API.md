@@ -301,7 +301,7 @@ Note: a pen-change pause (`awaiting_pen_change`) only resumes via `/api/v1/queue
 
 ### Carriage position
 
-Idle-only. Three separate values describe where the carriage is relative to the paper, and each endpoint owns exactly one of them: the *declared origin* (where the page's top-left corner is), the *manual offset* accumulated by jogging away from it, and — during a run only — the origin nudge (see `/api/v1/queue/nudge-origin`). The carriage sits at the sum of all three, and an AxiDraw has no home switches, so wherever it stands when a plot starts becomes that plot's zero.
+Idle-only. Two values describe where the carriage is relative to the paper, and each endpoint owns exactly one of them: the *manual offset* accumulated by jogging, and — during a run only — the origin nudge (see `/api/v1/queue/nudge-origin`). Both are measured from the *declared origin*, which is also the bed's own zero: `/pen/set-origin` declares the carriage's current spot to be both at once. The carriage sits at the sum of the two, and an AxiDraw has no home switches, so wherever it stands when a plot starts becomes that plot's zero.
 
 Both offsets are reported in the state snapshot as `manual_origin_offset_x_mm` / `_y_mm` and `origin_nudge_x_mm` / `_y_mm`.
 
@@ -309,8 +309,8 @@ Both offsets are reported in the state snapshot as `manual_origin_offset_x_mm` /
 |---|---|---|---|
 | `POST` | `/api/v1/pen/jog` | Move the carriage pen-up by `{"dx_mm": 5.0, "dy_mm": 0.0}` (either field optional, default `0.0`) and add it to the manual offset. A move that lands above/left of the declared origin is refused with code `jog_below_origin` unless you also send `"confirm_below_origin": true`. A move that would run the carriage past the bed's far edge is refused outright. | Not idle; past the bed's far edge; a move longer than the bed itself; connection failure. |
 | `POST` | `/api/v1/pen/jog-home` | Walk the carriage back to the declared origin, clearing the manual offset. No-op when the offset is already zero. | Not idle; connection failure. |
-| `POST` | `/api/v1/pen/jog-paper-origin` | Walk the carriage to the active machine profile's paper origin — `paper_origin_x_mm` / `_y_mm` on that machine, measured from the declared origin, so a second call moves nothing. A plain move: it never declares an origin (use `/pen/set-origin` for that). No body. | Not idle; the paper origin lies past the bed's far edge (e.g. after switching to a smaller machine profile); connection failure. |
-| `POST` | `/api/v1/pen/set-origin` | Declare wherever the carriage currently sits to be the page's top-left corner: the manual offset folds into the origin and resets to zero. Touches no hardware. | Not idle. |
+| `POST` | `/api/v1/pen/jog-paper-origin` | Walk the carriage to the active machine profile's paper origin — `paper_origin_x_mm` / `_y_mm` on that machine, measured from the declared origin (so from bed zero), so a second call moves nothing. Note that `/pen/set-origin` redefines the zero it measures from. A plain move: it never declares an origin (use `/pen/set-origin` for that). No body. | Not idle; the paper origin lies past the bed's far edge (e.g. after switching to a smaller machine profile); connection failure. |
+| `POST` | `/api/v1/pen/set-origin` | Declare wherever the carriage currently sits to be both the page's top-left corner and the bed's zero: the manual offset resets to zero and nothing carries over. Touches no hardware. | Not idle. |
 
 ### Calibration library
 

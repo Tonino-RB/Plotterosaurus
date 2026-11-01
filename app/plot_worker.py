@@ -430,22 +430,20 @@ def machine_bounds_mm() -> tuple[float, float]:
 def _carriage_on_bed_mm() -> tuple[float, float]:
     """Where the carriage stands in real bed coordinates, in motor space.
 
-    The three position values are measured from the *declared* origin, which
-    isn't necessarily the machine's own corner (see set_origin), so placing the
-    carriage on the bed means adding all three back together: the base, the
-    idle Move offset, and any pen-change nudge standing on top of it.
+    Both position values are measured from the declared origin, which is also
+    the bed's own zero (see set_origin), so placing the carriage on the bed is
+    just the idle Move offset plus any pen-change nudge standing on top of it.
 
-    All three are true/physical mm (see _jog_carriage), so on a skewed machine
-    the position the driver actually reaches isn't their raw sum — run it
-    through the same correction _jog_carriage applies, or the answer describes a
-    place the driver was never asked for.
+    Both are true/physical mm (see _jog_carriage), so on a skewed machine the
+    position the driver actually reaches isn't their raw sum — run it through
+    the same correction _jog_carriage applies, or the answer describes a place
+    the driver was never asked for.
     """
-    base_x, base_y = state.origin_base()
     manual_x, manual_y = state.manual_origin_offset()
     nudge_x, nudge_y = state.origin_nudge()
     machine = config.active_machine()
     return axis_skew.skew_delta(
-        base_x + manual_x + nudge_x, base_y + manual_y + nudge_y,
+        manual_x + nudge_x, manual_y + nudge_y,
         machine["skew_deg"], machine.get("skew_true_axis", "x"))
 
 
@@ -1163,20 +1161,15 @@ def _delta_correction_mm(job: dict, svg_path: Path,
     perfect fit) is what keeps an already-overhanging design from being blocked
     by a zero, or even a corrective, delta.
 
-    The ink is measured on the page (see svg_utils.ink_bounds_mm) and shifted
-    onto the bed by the declared origin — where the page's own (0, 0) sits on
-    the bed (see set_origin), normally the machine's own corner. Uses the
+    The ink is measured on the page (see svg_utils.ink_bounds_mm), which lands
+    on the bed at the declared origin — and that is the bed's own zero (see
+    set_origin), so page coordinates are already bed coordinates here. Uses the
     *un-optimized* source SVG: optimize_svg only simplifies paths, it never
     changes the actual drawn extent in any way that would matter here."""
     ink_bounds = _job_ink_bounds(job, svg_path)
     if ink_bounds is None:
         return None  # nothing drawable selected — nothing to protect
     base_left, base_top, base_right, base_bottom = ink_bounds
-    origin_x, origin_y = state.origin_base()
-    base_left += origin_x
-    base_right += origin_x
-    base_top += origin_y
-    base_bottom += origin_y
     bed_w_mm, bed_h_mm = machine_bounds_mm()
 
     def axis_correction(base_min: float, base_max: float, bed_max: float, delta: float) -> float:
@@ -1342,18 +1335,17 @@ def nudge_origin(dx_mm: float, dy_mm: float, confirm_below_origin: bool = False)
     # nudge (nothing re-homes the carriage between them), so both guards below
     # have to see both — checking the nudge alone lets two individually-fine
     # deltas add up to one that runs off the bed, or into the rail.
-    base_x, base_y = state.origin_base()
     manual_x, manual_y = state.manual_origin_offset()
 
     # Overshoot on the far side runs the carriage into its own end stops, so
     # the carriage has to stay inside the bed's travel envelope. Measured in
-    # real bed coordinates — the declared origin (see set_origin) is not
-    # necessarily the machine's own corner, and the manual jog is still
-    # physically applied — so all three add up to where the carriage would
-    # actually stand. A single nudge longer than the bed is refused alongside
-    # it, for the different reason in _move_fits_bed.
+    # real bed coordinates — the declared origin is the bed's own zero (see
+    # set_origin) and the manual jog is still physically applied — so the two
+    # add up to where the carriage would actually stand. A single nudge longer
+    # than the bed is refused alongside it, for the different reason in
+    # _move_fits_bed.
     #
-    # base/manual/nudge are all true/physical mm (see _jog_carriage), so on a
+    # manual/nudge are both true/physical mm (see _jog_carriage), so on a
     # skewed machine the real motor-space position they add up to isn't their
     # raw sum — run that sum through the same correction _jog_carriage would
     # apply before comparing it to the bed, or a string of individually-fine
@@ -1361,7 +1353,7 @@ def nudge_origin(dx_mm: float, dy_mm: float, confirm_below_origin: bool = False)
     # sees, because it was checking a position the driver was never asked for.
     skew_machine = config.active_machine()
     motor_x, motor_y = axis_skew.skew_delta(
-        base_x + manual_x + new_x, base_y + manual_y + new_y,
+        manual_x + new_x, manual_y + new_y,
         skew_machine["skew_deg"], skew_machine.get("skew_true_axis", "x"))
     bed_w_mm, bed_h_mm = machine_bounds_mm()
     if (motor_x > bed_w_mm or motor_y > bed_h_mm
@@ -1460,19 +1452,17 @@ def manual_jog(dx_mm: float, dy_mm: float, confirm_below_origin: bool = False) -
         x, y = state.manual_origin_offset()
         new_x, new_y = x + dx_mm, y + dy_mm
 
-        # The offset is measured from the declared origin (see set_origin),
-        # which isn't necessarily the machine's own corner — so the far-edge
-        # guard has to add the two back together to get a real bed coordinate.
-        # Past that edge the carriage hits its own end stops, so it's a hard
-        # refusal, as is a move too long for the driver to execute in full
-        # (see _move_fits_bed). base/offset are true/physical mm, so on a
-        # skewed machine the real motor-space position is this sum run
-        # through the same correction _jog_carriage applies — see the same
-        # note in nudge_origin.
-        base_x, base_y = state.origin_base()
+        # The offset is measured from the declared origin, which is also the
+        # bed's own zero (see set_origin), so it is already a bed coordinate.
+        # Past the far edge the carriage hits its own end stops, so it's a
+        # hard refusal, as is a move too long for the driver to execute in
+        # full (see _move_fits_bed). The offset is true/physical mm, so on a
+        # skewed machine the real motor-space position is it run through the
+        # same correction _jog_carriage applies — see the same note in
+        # nudge_origin.
         skew_machine = config.active_machine()
         motor_x, motor_y = axis_skew.skew_delta(
-            base_x + new_x, base_y + new_y,
+            new_x, new_y,
             skew_machine["skew_deg"], skew_machine.get("skew_true_axis", "x"))
         bed_w_mm, bed_h_mm = machine_bounds_mm()
         if (motor_x > bed_w_mm or motor_y > bed_h_mm
@@ -1493,12 +1483,27 @@ def manual_jog(dx_mm: float, dy_mm: float, confirm_below_origin: bool = False) -
 
 
 def set_origin() -> None:
-    """Declare wherever the carriage currently sits to be the page's top-left
-    corner. Nothing moves: the accumulated manual jog is folded into the
-    origin base and the offset resets to zero, so from here on the readout,
-    the preview overlay and _run_job's pre-flight check all measure from this
-    spot — a plot started now puts the design's own (0, 0) right under the pen
-    instead of treating the jog as a shift away from the page corner.
+    """Declare wherever the carriage currently sits to be both the page's
+    top-left corner and the bed's own zero. Nothing moves: the accumulated
+    manual jog is simply dropped, so from here on the readout, the preview
+    overlay, the bed guards and _run_job's pre-flight check all measure from
+    this spot — a plot started now puts the design's own (0, 0) right under
+    the pen instead of treating the jog as a shift away from the page corner.
+
+    One frame, not two: the declared origin *is* bed zero. An earlier version
+    kept a separate origin_base — the declared origin's own position on the
+    bed — so the guards could measure true travel from the machine's corner,
+    but nothing ever reset it: every press folded the standing jog in and the
+    sum grew for the life of the session, while the Move readout went back to
+    0/0. The bed guards (which added it) tightened press by press until jogs
+    and plots were refused for a displacement the UI showed as zero, and the
+    ⇱ button and the preview overlay (which didn't add it) walked further off
+    on each cycle. Declaring this spot to be zero is what the UI already
+    assumes and what the button says it does. The cost is that the far-edge
+    guards now measure travel from here rather than from the machine's real
+    corner, so an origin declared mid-bed over-estimates the travel left — the
+    same assumption the app already makes at startup, an AxiDraw having no
+    home switches to tell it otherwise.
 
     Idle-only for the same reason manual_jog is: mid-run the physical origin
     is already baked into the plot that's underway, and moving the page corner
@@ -1508,9 +1513,6 @@ def set_origin() -> None:
     is trivially inside the bed."""
     with _worker_lock:
         _claim_idle_machine()
-        x, y = state.manual_origin_offset()
-        base_x, base_y = state.origin_base()
-        state.set_origin_base(base_x + x, base_y + y)
         state.set_manual_origin_offset(0.0, 0.0)
 
 
@@ -1529,7 +1531,13 @@ def jog_to_paper_origin() -> None:
     skew correction (_jog_carriage) are identical to the buttons either side of
     it. paper_origin is kept non-negative (see config), so manual_jog's
     below-origin confirmation, which this has no way to ask for, is unreachable
-    from here."""
+    from here.
+
+    The position is measured from the declared origin, and set_origin moves
+    that (it declares a new bed zero) — so declaring the origin on the sheet's
+    own corner and then pressing this walks a fresh paper_origin away from it.
+    The two controls are alternative ways to aim at the same corner, not a
+    sequence."""
     machine = config.active_machine()
     px = machine.get("paper_origin_x_mm", 0.0)
     py = machine.get("paper_origin_y_mm", 0.0)
@@ -1540,7 +1548,7 @@ def jog_to_paper_origin() -> None:
 def manual_jog_home() -> None:
     """Physically walk the pen carriage back to the origin — undoing the net
     displacement accumulated by manual_jog, which is measured from wherever
-    set_origin last put the origin, not necessarily the machine's own corner.
+    set_origin last declared the origin to be (and so, bed zero).
     Idle-only, same as manual_jog."""
     with _worker_lock:
         _claim_idle_machine()

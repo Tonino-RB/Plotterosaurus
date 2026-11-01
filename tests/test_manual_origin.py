@@ -1,20 +1,20 @@
-"""The three carriage-position controls, and what they are allowed to touch.
+"""The carriage-position controls, and what they are allowed to touch.
 
 An AxiDraw has no home switches, so wherever the carriage is standing when a
-plot connects becomes that plot's zero. Three session values describe where
-that is relative to the paper:
+plot connects becomes that plot's zero. Two session values describe where that
+is relative to the paper, both measured from the declared origin — which is
+also the bed's own zero, since Set origin declares the spot to be both:
 
-    origin_base           where the page's top-left corner has been declared
     manual_origin_offset  how far the idle "Move" buttons have walked from it
     origin_nudge          a mid-run correction dialed in at a pen-change pause
 
-The carriage sits at the sum of all three, and each control owns exactly one
-of them. That separation is the whole design — Set origin folds the move into
-the base, the nudge belongs to one run and is walked back at the end of it,
-and neither may disturb the other's number. These tests pin the separation
-down, and pin down the two rules that keep the stored numbers honest: nothing
-is recorded unless the hardware actually moved, and nothing is accepted that
-the driver would silently clip.
+The carriage sits at the sum of the two, and each control owns exactly one of
+them. That separation is the whole design — Set origin resets the move to
+zero, the nudge belongs to one run and is walked back at the end of it, and
+neither may disturb the other's number. These tests pin the separation down,
+and pin down the two rules that keep the stored numbers honest: nothing is
+recorded unless the hardware actually moved, and nothing is accepted that the
+driver would silently clip.
 """
 import math
 
@@ -47,11 +47,10 @@ JOB = {
 def _reset():
     state.set_origin_nudge(0.0, 0.0)
     state.set_manual_origin_offset(0.0, 0.0)
-    state.set_origin_base(0.0, 0.0)
 
 
-def triple():
-    return state.origin_base(), state.manual_origin_offset(), state.origin_nudge()
+def pair():
+    return state.manual_origin_offset(), state.origin_nudge()
 
 
 def boom(dx, dy):
@@ -99,7 +98,7 @@ def test_move_accumulates_and_touches_nothing_else(idle):
     plot_worker.manual_jog(10.0, 5.0)
     plot_worker.manual_jog(2.5, -1.0, confirm_below_origin=True)
     assert idle == [(10.0, 5.0), (2.5, -1.0)]
-    assert triple() == ((0.0, 0.0), (12.5, 4.0), (0.0, 0.0))
+    assert pair() == ((12.5, 4.0), (0.0, 0.0))
 
 
 def test_move_is_idle_only(idle):
@@ -140,10 +139,10 @@ def test_a_walk_back_the_plotter_refused_keeps_the_offset(idle, monkeypatch):
 
 def test_move_past_the_far_edge_is_refused_from_where_the_carriage_is(idle):
     bed_w, _ = plot_worker.machine_bounds_mm()
-    state.set_origin_base(bed_w - 5.0, 0.0)
+    state.set_manual_origin_offset(bed_w - 5.0, 0.0)
     with pytest.raises(RuntimeError, match="machine bed edge"):
         plot_worker.manual_jog(6.0, 0.0)
-    assert state.manual_origin_offset() == (0.0, 0.0)
+    assert state.manual_origin_offset() == (bed_w - 5.0, 0.0)
     assert idle == []
 
 
@@ -169,32 +168,40 @@ def test_a_small_move_below_the_bed_zero_is_still_allowed(idle):
     assert idle == [(-5.0, -5.0)]
 
 
-def test_below_the_declared_origin_is_still_only_a_confirmation(idle):
-    """An origin declared away from the machine corner leaves real bed to the
-    left of it, and reaching that is a prompt, not a refusal."""
-    state.set_origin_base(100.0, 100.0)
-    with pytest.raises(RuntimeError, match="above or left"):
-        plot_worker.manual_jog(-30.0, 0.0)
-    plot_worker.manual_jog(-30.0, 0.0, confirm_below_origin=True)
-    assert state.manual_origin_offset() == (-30.0, 0.0)
-    assert idle == [(-30.0, 0.0)]
-
-
 # Set origin ------------------------------------------------------------------
 
-def test_set_origin_folds_the_move_in_and_moves_nothing(idle):
+def test_set_origin_drops_the_move_and_moves_nothing(idle):
     plot_worker.manual_jog(30.0, 20.0)
     idle.clear()
     plot_worker.set_origin()
     assert idle == [], "set_origin must not touch hardware"
-    assert triple() == ((30.0, 20.0), (0.0, 0.0), (0.0, 0.0))
+    assert pair() == ((0.0, 0.0), (0.0, 0.0))
 
 
 def test_set_origin_is_idempotent(idle):
     plot_worker.manual_jog(30.0, 20.0)
     plot_worker.set_origin()
     plot_worker.set_origin()
-    assert state.origin_base() == (30.0, 20.0)
+    assert pair() == ((0.0, 0.0), (0.0, 0.0))
+
+
+def test_set_origin_does_not_accumulate_across_presses(idle):
+    """The bug this model replaced. The declared origin used to carry its own
+    bed position, and every press folded the standing move into it with
+    nothing anywhere ever resetting it: the sum grew for the life of the
+    session while the Move readout went back to 0/0, the bed guards (which
+    added it) tightened press by press until jogs and plots were refused for a
+    displacement the UI showed as zero, and the paper-origin jog and the
+    preview overlay (which didn't add it) walked further off on every cycle.
+    Declaring the origin is a reset now, so nothing carries over."""
+    bed_w, _ = plot_worker.machine_bounds_mm()
+    for _ in range(4):
+        plot_worker.manual_jog(bed_w / 3.0, 0.0)
+        plot_worker.set_origin()
+    assert pair() == ((0.0, 0.0), (0.0, 0.0))
+    # Still the whole bed to travel, from the spot just declared.
+    plot_worker.manual_jog(bed_w - 1.0, 0.0)
+    assert state.manual_origin_offset() == (bed_w - 1.0, 0.0)
 
 
 def test_set_origin_clears_what_the_preflight_check_measures(paused, monkeypatch):
@@ -211,18 +218,16 @@ def test_set_origin_clears_what_the_preflight_check_measures(paused, monkeypatch
     mx, my = state.manual_origin_offset()
     assert (mx, my) == (0.0, 0.0)
     assert plot_worker._delta_correction_mm(job, svg, mx, my) is None
-    assert state.origin_base() == (150.0, 0.0)
 
 
 # Return to origin ------------------------------------------------------------
 
-def test_home_returns_to_the_declared_origin_not_the_machine_corner(idle):
-    state.set_origin_base(100.0, 100.0)
+def test_home_walks_back_exactly_the_standing_move(idle):
     plot_worker.manual_jog(7.0, 3.0)
     idle.clear()
     plot_worker.manual_jog_home()
     assert idle == [(-7.0, -3.0)]
-    assert triple() == ((100.0, 100.0), (0.0, 0.0), (0.0, 0.0))
+    assert pair() == ((0.0, 0.0), (0.0, 0.0))
 
 
 def test_home_after_set_origin_moves_nothing(idle):
@@ -231,18 +236,17 @@ def test_home_after_set_origin_moves_nothing(idle):
     idle.clear()
     plot_worker.manual_jog_home()
     assert idle == []
-    assert triple() == ((30.0, 20.0), (0.0, 0.0), (0.0, 0.0))
+    assert pair() == ((0.0, 0.0), (0.0, 0.0))
 
 
 # Independence ----------------------------------------------------------------
 
-def test_a_nudge_leaves_the_move_and_the_declared_origin_alone(paused):
+def test_a_nudge_leaves_the_move_alone(paused):
     _, moves = paused
-    state.set_origin_base(50.0, 40.0)
     state.set_manual_origin_offset(3.0, 2.0)
     moves.clear()
     plot_worker.nudge_origin(1.0, 0.5)
-    assert triple() == ((50.0, 40.0), (3.0, 2.0), (1.0, 0.5))
+    assert pair() == ((3.0, 2.0), (1.0, 0.5))
     assert moves == [(1.0, 0.5)]
 
 
@@ -251,7 +255,7 @@ def test_a_run_that_nudged_gives_the_move_back_unchanged(paused):
     state.set_manual_origin_offset(4.0, 4.0)
     plot_worker.nudge_origin(2.0, 1.0)
     plot_worker._undo_origin_nudge()
-    assert triple() == ((0.0, 0.0), (4.0, 4.0), (0.0, 0.0))
+    assert pair() == ((4.0, 4.0), (0.0, 0.0))
     assert moves[-1] == (-2.0, -1.0)
 
 
@@ -329,7 +333,7 @@ def test_paper_origin_jog_lands_on_the_configured_spot_whatever_it_started_from(
     idle.clear()
     plot_worker.jog_to_paper_origin()
     assert idle == [(-34.0, -4.0)], "the move is the difference, not the origin itself"
-    assert triple() == ((0.0, 0.0), (6.0, 6.0), (0.0, 0.0))
+    assert pair() == ((6.0, 6.0), (0.0, 0.0))
 
 
 def test_pressing_the_paper_origin_jog_twice_leaves_the_carriage_where_it_was(idle, paper_origin):
@@ -345,9 +349,9 @@ def test_the_paper_origin_jog_never_declares_an_origin(idle, paper_origin):
     folded into the declared origin. So a second press still lands on the same
     spot rather than walking a fresh 6, 6 from a moved corner."""
     plot_worker.jog_to_paper_origin()
-    assert triple() == ((0.0, 0.0), (6.0, 6.0), (0.0, 0.0))
+    assert pair() == ((6.0, 6.0), (0.0, 0.0))
     plot_worker.jog_to_paper_origin()
-    assert triple() == ((0.0, 0.0), (6.0, 6.0), (0.0, 0.0))
+    assert pair() == ((6.0, 6.0), (0.0, 0.0))
 
 
 def test_a_paper_origin_jog_the_plotter_refused_moves_nothing(monkeypatch, paper_origin):
@@ -357,7 +361,7 @@ def test_a_paper_origin_jog_the_plotter_refused_moves_nothing(monkeypatch, paper
     try:
         with pytest.raises(RuntimeError, match="Could not connect"):
             plot_worker.jog_to_paper_origin()
-        assert triple() == ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))
+        assert pair() == ((0.0, 0.0), (0.0, 0.0))
     finally:
         _reset()
 
@@ -506,12 +510,12 @@ def test_a_nudge_sends_a_corrected_command_and_records_the_true_delta(skewed):
 def test_the_far_edge_guard_catches_true_position_drift_a_raw_sum_would_miss(skewed):
     """A nominal position that looks safely inside the bed can still command
     a motor-space position past it, once the axis defect is folded in — this
-    is what stops the carriage drifting out of its bed "bit by bit". base_x +
-    dx = 950, comfortably under the 1000mm bed on its own — a raw-sum guard
-    would allow this. But true_axis="x" means a large move up (-y) also
+    is what stops the carriage drifting out of its bed "bit by bit". The
+    offset + dx = 950, comfortably under the 1000mm bed on its own — a raw-sum
+    guard would allow this. But true_axis="x" means a large move up (-y) also
     drags the motor-space x command up by -dy*tan(skew), past the real edge."""
-    state.set_origin_base(900.0, 0.0)
+    state.set_manual_origin_offset(900.0, 0.0)
     with pytest.raises(RuntimeError, match="machine bed edge"):
         plot_worker.manual_jog(50.0, -999.0, confirm_below_origin=True)
-    assert state.manual_origin_offset() == (0.0, 0.0)
+    assert state.manual_origin_offset() == (900.0, 0.0)
     assert skewed == []
