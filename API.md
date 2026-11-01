@@ -559,9 +559,12 @@ Returns the current snapshot. The `api_key` is never echoed back — clients alr
   "machine_width_mm": 297.0,
   "machine_height_mm": 420.0,
   "machine_auto_rotate": "off",                 // "off" | "portrait" | "landscape"
-  "webhook_url": null,                          // POSTed a JSON payload on layer/job completion — see below
+  "webhook_url": null,                          // POSTed to on plot events — see below
   "webhook_on_layer_complete": false,
   "webhook_on_job_complete": false,
+  "webhook_on_pen_change": true,
+  "webhook_on_job_failed": true,
+  "webhook_format": "raw",                      // "raw" | "ntfy"
   "camera_enabled": false,                      // true only if the server was installed with ENABLE_CAMERA=1
   "camera_resolution_width": 1920,
   "camera_resolution_height": 1080,
@@ -611,7 +614,8 @@ Body is sparse JSON — only the fields you send are applied. Returns the new sn
 | `machine_width_mm`, `machine_height_mm` | number > 0 |
 | `machine_auto_rotate` | `"off"` \| `"portrait"` \| `"landscape"` |
 | `webhook_url` | string. PATCH cannot clear it back to `null` — same limitation as `display_unit`. |
-| `webhook_on_layer_complete`, `webhook_on_job_complete` | bool |
+| `webhook_on_layer_complete`, `webhook_on_job_complete`, `webhook_on_pen_change`, `webhook_on_job_failed` | bool |
+| `webhook_format` | `"raw"` or `"ntfy"` |
 | `camera_enabled` | bool. Set at install time via `ENABLE_CAMERA=1`; can be toggled here too, but the MediaMTX service itself is only installed when the installer flag was used. |
 | `camera_resolution_width`, `camera_resolution_height` | int > 0 |
 | `camera_fps` | int 1–120 |
@@ -657,7 +661,13 @@ curl -X PATCH http://plotterosaurus.local/api/v1/settings \
 
 ### Outgoing webhooks
 
-When `webhook_url` is set, Plotterosaurus POSTs a JSON payload to it — fire-and-forget from a background thread, with a 5s timeout; delivery failures are logged locally and never affect the plot. Independently toggled per event via `webhook_on_layer_complete` / `webhook_on_job_complete`:
+When `webhook_url` is set, Plotterosaurus POSTs to it — fire-and-forget from a background thread, with a 5s timeout; delivery failures are logged locally and never affect the plot. Each event is toggled independently, and `webhook_format` decides the shape of every one of them.
+
+`webhook_on_pen_change` and `webhook_on_job_failed` default to **on**, the other two to off: those two are the ones worth waking a phone for, and nothing is delivered at all until `webhook_url` is set. `layer_complete` stays off because it fires at every stage boundary, including same-pen ones that roll straight on and the last one of a job.
+
+#### `webhook_format: "raw"` (default)
+
+`POST` with `Content-Type: application/json` and the payload below. This is the original shape; anything already parsing this webhook keeps working.
 
 ```jsonc
 // event: "layer_complete" — one selected layer (a stage) just finished plotting.
@@ -681,6 +691,55 @@ When `webhook_url` is set, Plotterosaurus POSTs a JSON payload to it — fire-an
   "job_name": "Nightly run"
 }
 ```
+
+```jsonc
+// event: "pen_change" — a stage finished and the plot is holding at an
+// awaiting_pen_change pause. Fired only when a human is actually needed:
+// after pause_between_layers and "don't pause between same-pen layers" have
+// both been applied, so never for a boundary that rolls straight on and never
+// for the last layer. `next_pen` is the pen the user named in the pen library,
+// else the resolved "<width> mm <colour>", else null if the stage's layers
+// disagree. `stage_index` is the stage about to be plotted.
+{
+  "event": "pen_change",
+  "timestamp": 1777212300.44,
+  "job_id": "abc12345",
+  "job_name": "Nightly run",
+  "next_pen": "Uni Posca 0.5",
+  "stage_index": 1,
+  "stage_count": 3
+}
+```
+
+```jsonc
+// event: "job_failed" — the plot stopped and will not continue on its own.
+// `error` is the English sentence (a push service has no catalog to resolve
+// a key against); `error_code` is the stable key, the same one the job card
+// carries.
+{
+  "event": "job_failed",
+  "timestamp": 1777212400.01,
+  "job_id": "abc12345",
+  "job_name": "Nightly run",
+  "error": "Pen-up timeout",
+  "error_code": "pen_up_timeout"
+}
+```
+
+#### `webhook_format: "ntfy"`
+
+The same events, posted so [ntfy](https://ntfy.sh) renders them as a readable phone notification instead of a
+wall of JSON: a `text/plain; charset=utf-8` body holding one line a person can act on
+(`Nightly run: load Uni Posca 0.5 (layer 2 of 3)`), plus `X-Title`, `X-Tags` and `X-Priority` headers. Pen-change
+and failure go out at priority 4 so a phone lights up; completion at 3, layer at 2.
+
+Posting to the topic URL with headers — rather than ntfy's JSON-publish form, which wants the topic as a body
+field — means the same `webhook_url` works for both formats. The job name is deliberately kept out of the
+headers: `urllib` encodes those as latin-1, so a non-ASCII filename would fail to send.
+
+There is no action button that resumes the plot. It would have to carry the API key in an `X-Actions` header,
+which hands your key to ntfy's servers and then to every device subscribed to the topic — a decision to take on
+purpose, not a default.
 
 There's no dedicated `/api/v1/*` endpoint for this — it's an outbound integration, not something a client calls. Point it at something that can turn a POST into a push/text/email (ntfy, Home Assistant, a Slack/Discord incoming webhook, etc.) if that's the end goal.
 

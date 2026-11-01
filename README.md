@@ -98,7 +98,7 @@ I also had a look at [saxi](https://github.com/nornagon/saxi), but it didn't sup
 
 - Runs as a systemd service under the user who invoked `install.sh`
 - In-app self-update (opt-in, see [Updating](#updating)): checks GitHub for new releases and updates with one click (Settings → About & Updates), guarded so it never runs mid-plot or over local changes
-- Outgoing webhook notifications on layer/job completion — point it at ntfy, Home Assistant, or a Slack/Discord incoming webhook for a push/text/email
+- Outgoing webhook notifications on a pen change, a failed plot, or layer/job completion — point it at ntfy, Home Assistant, or a Slack/Discord incoming webhook for a push/text/email. An `ntfy` payload format posts a readable one-line notification rather than raw JSON
 - Multi-language UI (English, German, Spanish, French, Italian, Japanese, Korean, Dutch, Portuguese, Simplified Chinese), auto-detected from the browser, switchable in Settings
 - Configurable display unit (mm / cm / in) for the whole UI
 - Speed & pen units switch (Settings → Language & Display): *EBB / AxiDraw* keeps the driver's 1–110 % / 1–100 % scales; *Universal* shows drawing/travel speed in mm/s, acceleration in mm/s² and pen lower/raise time in ms. Display only — the stored values and the plot are identical either way, and both drive any EBB machine
@@ -341,7 +341,7 @@ app/
   workload.py       # the shared budget: one heavy background job at a time,
                     # and all of them below the plot worker's priority
   camera.py         # plot recording via a Camera Module 3 + MediaMTX (opt-in)
-  notify.py         # outgoing webhook delivery on layer/job completion
+  notify.py         # outgoing webhook delivery on plot events (raw JSON or ntfy)
   state.py          # in-memory state + WebSocket broadcast
   config.py         # plotter / camera / webhook / display settings, persisted to config.json
   updates.py        # self-update: remote version check + guarded apply (opt-in)

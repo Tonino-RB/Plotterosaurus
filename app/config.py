@@ -162,10 +162,21 @@ _SETTINGS: list[_Setting] = [
     # The machine itself lives in MACHINES/ACTIVE_MACHINE_ID below, not here —
     # its shape is a list of records rather than a scalar. plotter_model stays
     # only because pyaxidraw wants a model number; see _MACHINE_PRESETS.
-    # Outgoing webhook fired on layer/job completion (see app/notify.py).
+    # Outgoing webhook fired on plot events (see app/notify.py).
     _Setting("webhook_url", str, None),
     _Setting("webhook_on_layer_complete", bool, False),
     _Setting("webhook_on_job_complete", bool, False),
+    # The two that are worth waking a phone for, so they default on — the
+    # webhook does nothing at all until a URL is set, so this turns nothing on
+    # by itself. layer_complete stays off: it fires at every stage boundary,
+    # including same-pen ones where nothing is asked of you.
+    _Setting("webhook_on_pen_change", bool, True),
+    _Setting("webhook_on_job_failed", bool, True),
+    # "raw" posts the JSON shape below unchanged, for anything already parsing
+    # it. "ntfy" posts the message as the body with ntfy's X-Title / X-Tags /
+    # X-Priority headers, which is what turns an event into a readable phone
+    # notification rather than a wall of JSON.
+    _Setting("webhook_format", str, "raw", lambda v: v in ("raw", "ntfy")),
     # Plot recording via a Camera Module 3 + MediaMTX (see app/camera.py).
     # Opt-in: only present when install.sh was run with ENABLE_CAMERA=1 (mirrors
     # how plotter_model reads PLOTTER_MODEL), since most installs have no camera.

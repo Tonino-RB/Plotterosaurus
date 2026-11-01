@@ -110,6 +110,12 @@ def _fail(job_id: str, message: str, code: str,
     """
     state.update_job(job_id, status="failed", error=message,
                      error_code=code, error_params=params, **fields)
+    # The notification that matters most: a plot that dies unattended told
+    # nobody at all before this. Sent with the English sentence rather than
+    # the key — a push service has no catalog to resolve it against.
+    if config.WEBHOOK_ON_JOB_FAILED:
+        notify.fire("job_failed", state.get_job(job_id),
+                    error=message, error_code=code)
 
 
 # Shared control state for the worker thread -------------------------------
@@ -2254,6 +2260,30 @@ def _same_tool(prev_pen, next_pen) -> bool:
     return prev_pen is not None and prev_pen == next_pen
 
 
+def _stage_pen_label(job: dict, stage: dict | None) -> str | None:
+    """How to name the pen a stage wants, for a notification.
+
+    Prefers the name the user gave it in the pen library, which is what they
+    actually reach for ("Uni Posca 0.5 terracotta"). Falls back to the
+    resolved (colour, width) pair when no pen is assigned, and to None when
+    the stage's layers disagree — a multi-layer stage only has one pen if
+    every layer names the same one. Mirrors stagePenName() in static/app.js;
+    both answer the same question and must not drift apart.
+    """
+    if not stage:
+        return None
+    by_index = {s.get("index"): s.get("pen_name")
+                for s in (job.get("layer_selections") or [])}
+    names = [by_index.get(i) for i in (stage.get("layer_indices") or [])]
+    if names and all(names) and len(set(names)) == 1:
+        return names[0]
+    pen = stage.get("pen")
+    if pen and len(pen) == 2:
+        colour, width = pen
+        return f"{width} mm {colour}" if colour and width else None
+    return None
+
+
 def _build_stages(job: dict, svg_path: Path) -> list[dict]:
     """Split a job's selected layers into plot stages: one stage per layer
     when pause_between_layers is on (or any layer carries a job-control
@@ -2693,6 +2723,15 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                 # resumes it, giving the user a chance to calibrate, jog the
                 # pen, and nudge the origin first.
                 state.update_job(job_id, status="awaiting_pen_change")
+                # Fired here and not beside layer_complete above: this is the
+                # only point that knows a human is actually needed. By now
+                # pause_between_layers and skip_same_pen_pause have both been
+                # evaluated, so there is no notification for a boundary that
+                # rolls straight on, and none for the last layer.
+                if config.WEBHOOK_ON_PEN_CHANGE:
+                    notify.fire("pen_change", job,
+                                next_pen=_stage_pen_label(job, new_stages[next_i]),
+                                stage_index=next_i, stage_count=len(new_stages))
                 if camera.is_recording_job(job_id):
                     camera.pause_recording()
                 while True:

@@ -563,19 +563,35 @@
           <span class="card-section-caret" aria-hidden="true">▼</span>
         </header>
         <div class="card-section-body">
-          <p class="muted" data-i18n="settings.notifications.note">POSTs a JSON payload to this URL when a layer and/or a job finishes — point it at a service like ntfy, Home Assistant, or a Slack/Discord incoming webhook to get a push, text, or email from there.</p>
+          <p class="muted" data-i18n="settings.notifications.note">POSTs to this URL when something happens to a plot — point it at a service like ntfy, Home Assistant, or a Slack/Discord incoming webhook to get a push, text, or email from there.</p>
           <label class="field">
             <span class="field-label" data-i18n="settings.notifications.url_label">Webhook URL</span>
             <input type="url" id="settings-webhook-url" placeholder="https://example.com/webhook" />
           </label>
+          <label class="field">
+            <span class="field-label" data-i18n="settings.notifications.format_label">Payload format</span>
+            <select id="settings-webhook-format">
+              <option value="raw" data-i18n="settings.notifications.format_raw">JSON (for your own automation)</option>
+              <option value="ntfy" data-i18n="settings.notifications.format_ntfy">ntfy (readable phone notification)</option>
+            </select>
+          </label>
           <label class="inline-check">
-            <input type="checkbox" id="settings-webhook-on-layer-complete" />
-            <span data-i18n="settings.notifications.on_layer_complete">Notify when a layer finishes</span>
+            <input type="checkbox" id="settings-webhook-on-pen-change" />
+            <span data-i18n="settings.notifications.on_pen_change">Notify when a pen change is waiting</span>
+          </label>
+          <label class="inline-check">
+            <input type="checkbox" id="settings-webhook-on-job-failed" />
+            <span data-i18n="settings.notifications.on_job_failed">Notify when a plot fails</span>
           </label>
           <label class="inline-check">
             <input type="checkbox" id="settings-webhook-on-job-complete" />
             <span data-i18n="settings.notifications.on_job_complete">Notify when a job finishes</span>
           </label>
+          <label class="inline-check">
+            <input type="checkbox" id="settings-webhook-on-layer-complete" />
+            <span data-i18n="settings.notifications.on_layer_complete">Notify when a layer finishes</span>
+          </label>
+          <p class="muted" data-i18n="settings.notifications.layer_note">A layer notification fires at every layer boundary, including ones that roll straight on without asking anything of you.</p>
           <div class="actions">
             <button id="settings-webhook-test" class="neutral" type="button" data-i18n="settings.notifications.send_test">Send test webhook</button>
           </div>

@@ -1327,6 +1327,9 @@ class SettingsUpdate(BaseModel):
     webhook_url: str | None = None
     webhook_on_layer_complete: bool | None = None
     webhook_on_job_complete: bool | None = None
+    webhook_on_pen_change: bool | None = None
+    webhook_on_job_failed: bool | None = None
+    webhook_format: Literal["raw", "ntfy"] | None = None
     camera_enabled: bool | None = None
     camera_resolution_width: int | None = Field(None, gt=0)
     camera_resolution_height: int | None = Field(None, gt=0)

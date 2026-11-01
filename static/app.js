@@ -4896,6 +4896,9 @@ const settingsSkewClearance = $("settings-skew-clearance");
 const settingsWebhookUrl = $("settings-webhook-url");
 const settingsWebhookOnLayerComplete = $("settings-webhook-on-layer-complete");
 const settingsWebhookOnJobComplete = $("settings-webhook-on-job-complete");
+const settingsWebhookOnPenChange = $("settings-webhook-on-pen-change");
+const settingsWebhookOnJobFailed = $("settings-webhook-on-job-failed");
+const settingsWebhookFormat = $("settings-webhook-format");
 const settingsWebhookTest = $("settings-webhook-test");
 const settingsWebhookMessage = $("settings-webhook-message");
 const drawStreamSettingsBtn = $("draw-stream-settings-btn");
@@ -5019,6 +5022,9 @@ function applyAppSettings(data) {
     webhook_url: data.webhook_url ?? appSettings.webhook_url,
     webhook_on_layer_complete: data.webhook_on_layer_complete ?? appSettings.webhook_on_layer_complete,
     webhook_on_job_complete: data.webhook_on_job_complete ?? appSettings.webhook_on_job_complete,
+    webhook_on_pen_change: data.webhook_on_pen_change ?? appSettings.webhook_on_pen_change,
+    webhook_on_job_failed: data.webhook_on_job_failed ?? appSettings.webhook_on_job_failed,
+    webhook_format: data.webhook_format ?? appSettings.webhook_format,
     camera_enabled: data.camera_enabled ?? appSettings.camera_enabled,
     camera_resolution_width: data.camera_resolution_width ?? appSettings.camera_resolution_width,
     camera_resolution_height: data.camera_resolution_height ?? appSettings.camera_resolution_height,
@@ -5146,6 +5152,9 @@ async function openSettings() {
     settingsWebhookUrl.value = data.webhook_url || "";
     settingsWebhookOnLayerComplete.checked = !!data.webhook_on_layer_complete;
     settingsWebhookOnJobComplete.checked = !!data.webhook_on_job_complete;
+    settingsWebhookOnPenChange.checked = !!data.webhook_on_pen_change;
+    settingsWebhookOnJobFailed.checked = !!data.webhook_on_job_failed;
+    settingsWebhookFormat.value = data.webhook_format || "raw";
     settingsWebhookMessage.textContent = "";
     for (const sel of ["#settings-speed-pendown-slider", "#settings-speed-penup-slider",
                         "#settings-accel-slider", "#settings-accel-penup-slider",
@@ -5199,6 +5208,9 @@ async function saveSettings() {
       webhook_url: settingsWebhookUrl.value.trim(),
       webhook_on_layer_complete: settingsWebhookOnLayerComplete.checked,
       webhook_on_job_complete: settingsWebhookOnJobComplete.checked,
+      webhook_on_pen_change: settingsWebhookOnPenChange.checked,
+      webhook_on_job_failed: settingsWebhookOnJobFailed.checked,
+      webhook_format: settingsWebhookFormat.value,
     };
     const res = await fetch("/settings", {
       method: "PATCH",
@@ -5847,12 +5859,15 @@ settingsWebhookTest.addEventListener("click", async () => {
     return;
   }
   try {
-    // Persist just the URL first (a partial PATCH, so it doesn't touch or
-    // close anything else in the modal) so the server has what's typed.
+    // Persist the URL and format first (a partial PATCH, so it doesn't touch
+    // or close anything else in the modal) so the server has what's typed —
+    // and so the test arrives in the shape the chosen format produces, which
+    // is the thing the test is there to show.
     const patchRes = await fetch("/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ webhook_url: settingsWebhookUrl.value.trim() }),
+      body: JSON.stringify({ webhook_url: settingsWebhookUrl.value.trim(),
+                             webhook_format: settingsWebhookFormat.value }),
     });
     if (!patchRes.ok) throw new Error(await readErr(patchRes));
     const res = await fetch("/webhook/test", { method: "POST" });
