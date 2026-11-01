@@ -1773,6 +1773,23 @@ function createCardForJob(job) {
     });
   });
   // Parameters / Advanced tabs — a view toggle only, no server state.
+  // Place / Prepare / Output over the nine panels. The sections keep their
+  // ids, their collapse state and their handlers — the tabs only decide which
+  // group is on screen, so nothing below this knows it moved. The last tab a
+  // card showed is remembered per job, because switching tab to check the
+  // paper size and losing your place in Prepare is worse than no tabs at all.
+  const cardTabs = card.querySelector(".card-tabs");
+  if (cardTabs) {
+    cardTabs.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.classList.contains("active")) return;
+        showCardTab(card, btn.dataset.val);
+        const c = cardCtx.get(card.dataset.id);
+        if (c) c.tab = btn.dataset.val;
+      });
+    });
+  }
+
   const paramsTabs = card.querySelector(".params-tabs");
   paramsTabs.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2059,6 +2076,18 @@ function syncJobCardCaret(card) {
   setCaretTooltip(caret, card.classList.contains("expanded"));
 }
 
+// Which of the three groups is on screen. Separate from the click handler so
+// updateCard can restore a card's tab after a re-render without synthesising a
+// click.
+function showCardTab(card, tab) {
+  const tabs = card.querySelector(".card-tabs");
+  if (!tabs) return;
+  setSegmentedValue(tabs, tab);
+  card.querySelectorAll(".card-tab-panel").forEach((panel) => {
+    panel.hidden = panel.dataset.tab !== tab;
+  });
+}
+
 function setSegmentedValue(seg, val) {
   seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.val === val));
 }
@@ -2158,6 +2187,23 @@ const PEN_HEIGHT_KNOBS = [".pen-pos-up", ".pen-pos-down"];
 // set_live_pen_heights demands "awaiting_pen_change". Left unguarded the
 // inputs look editable in every state and a drag at a pen-change pause falls
 // through to the PATCH, which answers 409. Disable instead of lying.
+// The blanket active-job disable, with one exemption.
+//
+// Speed & pen height is live-adjustable *while* the plot runs — that is the
+// whole point of it — so syncParamEditability owns its enabled state per
+// status, and this pass would otherwise overwrite that with a flat "the job is
+// running, so no". Until the Place/Prepare/Output tabs, geography handled it:
+// the section sat in .col-preview, outside this selector entirely. Tabs move it
+// into .col-form, so what was implied by where it lived now has to be said.
+const LIVE_PARAMS_SECTION = "[data-section='parameters']";
+function applyActiveJobLock(card, activeBlocks) {
+  card.querySelectorAll(".col-form input, .col-form select, .col-form button, .col-form textarea")
+    .forEach((el) => {
+      if (el.closest(LIVE_PARAMS_SECTION)) return;
+      el.disabled = activeBlocks;
+    });
+}
+
 function syncParamEditability(card, job) {
   const active = job.job_id === serverState.active_id;
   const editable = ["ready", "completed", "failed", "cancelled"].includes(job.status);
@@ -2341,8 +2387,7 @@ function updateCard(card, job) {
     !["ready", "completed", "failed", "cancelled"].includes(job.status);
   card.classList.toggle("active", job.job_id === serverState.active_id);
   card.classList.toggle("readonly", activeBlocks);
-  card.querySelectorAll(".col-form input, .col-form select, .col-form button, .col-form textarea")
-    .forEach((el) => { el.disabled = activeBlocks; });
+  applyActiveJobLock(card, activeBlocks);
   // The blanket pass above also re-enables the orientation buttons that the
   // machine auto-rotate policy locks (its selector doesn't know about that
   // lock); reassert it here so it isn't undone on every broadcast.
@@ -2397,13 +2442,17 @@ function updateCard(card, job) {
   // these ones — leaving a plotting job's layers toggleable, with the change
   // shown as applied while the server refused it. Re-assert the lock now that
   // every control exists.
-  card.querySelectorAll(".col-form input, .col-form select, .col-form button, .col-form textarea")
-    .forEach((el) => { el.disabled = activeBlocks; });
+  applyActiveJobLock(card, activeBlocks);
   applyMachineAutoRotateToCard(card, activeBlocks);
   // Same reason as the two calls above: the blanket pass re-enables everything
   // it can see, so any lock narrower than "the job is running" has to be
   // re-asserted after it, every time.
   applyPreOptimizedLock(card, job);
+  syncParamEditability(card, job);
+  // Re-assert the chosen tab: a state broadcast re-renders panels, and a
+  // card whose tab silently reset to Place every few seconds mid-plot
+  // would be unusable.
+  showCardTab(card, ctx.tab || "place");
 }
 
 // A source promoted out of a .opt.svg has already been through vpype. Running

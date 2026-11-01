@@ -1595,3 +1595,16 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   color: var(--text-soft);
   margin-bottom: 0.3rem;
 }
+
+/* Place / Prepare / Output. The nine panels keep their ids and handlers; the
+   tabs only rank them — per sheet, per plot, per output — so the card stops
+   presenting nine equally loud peers. */
+.card-tabs { width: 100%; margin-bottom: 0.75rem; }
+.card-tabs button { flex: 1; }
+.card-tab-panel[hidden] { display: none; }
+.card-tab-panel > .card-section + .card-section { margin-top: 0.75rem; }
+
+/* Speed & pen height stays live while the plot runs, so it must not be dimmed
+   by the readonly treatment the rest of .col-form gets. syncParamEditability
+   owns its state instead — see applyActiveJobLock. */
+.job-card.readonly .col-form [data-section="parameters"] { opacity: 1; }
