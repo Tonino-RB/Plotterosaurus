@@ -97,7 +97,7 @@ _queue: list[dict] = []
 # whether the on-disk .opt.svg still matches the settings it was produced with.
 _svgs: dict[str, dict] = {}
 # svg_id -> {"filename": str, "uploaded_at": float, "pre_optimized": bool,
-#            "derived_from": str | None}
+#            "derived_from": str | None, "locked": bool}
 # What the uploads folder holds, independently of whether a job still points at
 # it. Kept separate from _svgs above rather than folded into it: that one tracks
 # an optimize run and is cleared when the run is cancelled (clear_svg_status),
@@ -610,6 +610,7 @@ def set_upload_meta(svg_id: str, filename: str, *,
         "uploaded_at": time.time(),
         "pre_optimized": pre_optimized,
         "derived_from": derived_from,
+        "locked": False,
     }
     _persist()
 
@@ -625,12 +626,32 @@ def all_upload_meta() -> dict[str, dict]:
 
 def rename_upload(svg_id: str, filename: str) -> None:
     """Change only a library entry's display name, keeping uploaded_at,
-    pre_optimized and derived_from (set_upload_meta resets all three). No-op if
-    the entry is unknown."""
+    pre_optimized, derived_from and locked (set_upload_meta resets all of
+    them). No-op if the entry is unknown."""
     e = _uploads_meta.get(svg_id)
     if e is None:
         return
     e["filename"] = filename
+    _persist()
+
+
+def set_upload_locked(svg_id: str, locked: bool, *, filename: str) -> None:
+    """Mark a drawing as protected from deletion, creating the metadata entry
+    if there is none.
+
+    Files predating the library have no entry at all (see
+    main._library_entries), and those are exactly the ones a user is most
+    likely to want held on to, so the lock has to be able to bring an entry
+    into existence rather than silently no-op like rename_upload."""
+    e = _uploads_meta.get(svg_id)
+    if e is None:
+        e = _uploads_meta[svg_id] = {
+            "filename": filename,
+            "uploaded_at": time.time(),
+            "pre_optimized": False,
+            "derived_from": None,
+        }
+    e["locked"] = bool(locked)
     _persist()
 
 

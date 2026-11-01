@@ -574,6 +574,10 @@ def _library_entries() -> list[dict]:
             "derived_from": info.get("derived_from"),
             "job_ids": job_ids,
             "in_use": bool(job_ids),
+            # A lock belongs to the drawing, not to one of its variants: both
+            # rows carry it because Clean up deletes the whole {svg_id}.*
+            # family, so neither is reclaimable while the lock is on.
+            "locked": bool(info.get("locked")),
         }
         if source.is_file():
             entries.append({
@@ -606,13 +610,18 @@ def get_library():
     return {
         "entries": entries,
         "total_bytes": sum(e["size_bytes"] for e in entries),
-        "reclaimable_bytes": sum(e["size_bytes"] for e in entries if not e["in_use"]),
+        "reclaimable_bytes": sum(e["size_bytes"] for e in entries
+                                 if not e["in_use"] and not e["locked"]),
     }
 
 
 class LibrarySelect(BaseModel):
     svg_id: str
     variant: Literal["source", "optimized"] = LIBRARY_SOURCE
+
+
+class LibraryLock(BaseModel):
+    locked: bool
 
 
 def _promote_optimized(svg_id: str) -> str:
@@ -738,16 +747,38 @@ def library_select(req: LibrarySelect):
     }
 
 
+@app.post("/library/{svg_id}/lock")
+def library_lock(svg_id: str, req: LibraryLock):
+    """Protect a drawing from deletion, or release it.
+
+    One rule, so there is nothing to remember: while a drawing is locked, no
+    library delete touches it — not the row's own ✕, not a multi-row delete,
+    not Clean up. Unlock it first. A lock that only held against Clean up would
+    still let a stray click on ✕ destroy the file it was put there to keep.
+
+    `delete_on_complete` is the exception, and deliberately so: that one is a
+    per-job instruction to consume the file in this plot (see
+    plot_worker._run_staged_loop_impl), not a tidy-up sweeping the folder.
+    """
+    if svg_id not in _library_svg_ids():
+        raise _coded(404, "svg_not_found")
+    state.set_upload_locked(svg_id, req.locked, filename=f"{svg_id}.svg")
+    return {"ok": True, "locked": req.locked}
+
+
 @app.delete("/library/{svg_id}")
 def library_delete(svg_id: str, variant: Literal["source", "optimized"] = LIBRARY_SOURCE):
     """Remove one library row.
 
     A source still referenced by a job is refused rather than deleted along
     with the job: losing a queued job as a side effect of tidying the folder is
-    not something a delete button should be able to do.
+    not something a delete button should be able to do. A locked drawing is
+    refused for the same reason (see library_lock).
     """
     if svg_id not in _library_svg_ids():
         raise _coded(404, "svg_not_found")
+    if (state.get_upload_meta(svg_id) or {}).get("locked"):
+        raise _coded(409, "library_locked")
     if variant == LIBRARY_OPTIMIZED:
         opt = UPLOAD_DIR / f"{svg_id}.opt.svg"
         if not opt.is_file():
@@ -770,7 +801,8 @@ def library_delete(svg_id: str, variant: Literal["source", "optimized"] = LIBRAR
 
 @app.post("/library/clean")
 def library_clean():
-    """Delete every drawing no job is using. Files a job references survive.
+    """Delete every drawing no job is using and nothing has locked. Files a job
+    references, and drawings the user locked (see library_lock), survive.
 
     Re-checked per file rather than against one snapshot taken up front: this
     loop can run long enough for a job to be queued against a not-yet-visited
@@ -778,18 +810,23 @@ def library_clean():
     from under it.
     """
     kept = 0
+    locked = 0
     removed = 0
     freed = 0
     for svg_id in sorted(_library_svg_ids()):
         if svg_id in _jobs_by_svg_id():
             kept += 1
             continue
+        if (state.get_upload_meta(svg_id) or {}).get("locked"):
+            locked += 1
+            continue
         freed += (_entry_bytes(svg_id, LIBRARY_SOURCE)
                   + _entry_bytes(svg_id, LIBRARY_OPTIMIZED))
         delete_svg_files(svg_id)
         state.drop_upload_meta(svg_id)
         removed += 1
-    return {"ok": True, "removed": removed, "kept": kept, "freed_bytes": freed}
+    return {"ok": True, "removed": removed, "kept": kept, "locked": locked,
+            "freed_bytes": freed}
 
 
 _svg_meta_cache: "OrderedDict[tuple, dict]" = OrderedDict()

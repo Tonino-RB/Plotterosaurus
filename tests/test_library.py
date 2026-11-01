@@ -245,6 +245,91 @@ def test_scratch_files_are_not_library_rows(client, uploaded):
         scratch.unlink(missing_ok=True)
 
 
+# Locking ------------------------------------------------------------------
+#
+# One rule, because a lock with exceptions is worse than none: while a drawing
+# is locked, nothing deletes any of its files. The reason the flag exists at
+# all is Clean up — it empties the folder in one click, and some drawings are
+# the ones the user came back for.
+
+def test_lock_survives_clean_up(client, uploaded):
+    keep = uploaded("heirloom.svg")
+    drop = uploaded("scratch.svg")
+    assert client.post(f"/library/{keep}/lock", json={"locked": True}).status_code == 200
+
+    body = client.post("/library/clean").json()
+    assert body["removed"] == 1
+    assert body["locked"] == 1
+    assert body["kept"] == 0          # nothing was in use; the lock is why it stayed
+    assert (main.UPLOAD_DIR / f"{keep}.svg").is_file()
+    assert not (main.UPLOAD_DIR / f"{drop}.svg").exists()
+
+
+def test_locked_row_refuses_its_own_delete(client, uploaded):
+    """A lock that only held against Clean up would still let one stray click
+    on the row's ✕ destroy the file it was put there to keep."""
+    svg_id = uploaded()
+    client.post(f"/library/{svg_id}/lock", json={"locked": True})
+
+    res = client.request("DELETE", f"/library/{svg_id}")
+    assert res.status_code == 409
+    assert res.json()["detail"]["code"] == "library_locked"
+    assert (main.UPLOAD_DIR / f"{svg_id}.svg").is_file()
+
+
+def test_unlocking_restores_both(client, uploaded):
+    svg_id = uploaded()
+    client.post(f"/library/{svg_id}/lock", json={"locked": True})
+    assert client.post(f"/library/{svg_id}/lock", json={"locked": False}).status_code == 200
+
+    assert _entry(client, svg_id)["locked"] is False
+    assert client.request("DELETE", f"/library/{svg_id}").status_code == 200
+    assert not (main.UPLOAD_DIR / f"{svg_id}.svg").exists()
+
+
+def test_locked_bytes_are_not_reclaimable(client, uploaded):
+    """The usage line and the Clean up button both read reclaimable_bytes, so a
+    locked drawing has to drop out of it — otherwise Clean up offers to free
+    space it is then going to refuse to touch."""
+    svg_id = uploaded()
+    before = client.get("/library").json()
+    assert before["reclaimable_bytes"] == before["total_bytes"] > 0
+
+    client.post(f"/library/{svg_id}/lock", json={"locked": True})
+    after = client.get("/library").json()
+    assert after["total_bytes"] == before["total_bytes"]
+    assert after["reclaimable_bytes"] == 0
+    assert _entry(client, svg_id)["locked"] is True
+
+
+def test_a_file_with_no_metadata_can_be_locked(client, uploaded):
+    """Files predating the library have no metadata entry at all, and those are
+    exactly the ones worth keeping — the lock has to create the entry rather
+    than quietly no-op."""
+    orphan = main.UPLOAD_DIR / "deadbeef.svg"
+    orphan.write_bytes(SVG)
+    try:
+        assert client.post("/library/deadbeef/lock", json={"locked": True}).status_code == 200
+        assert _entry(client, "deadbeef")["locked"] is True
+        assert client.post("/library/clean").json()["locked"] == 1
+        assert orphan.is_file()
+    finally:
+        orphan.unlink(missing_ok=True)
+
+
+def test_lock_on_an_unknown_drawing_is_404(client, uploaded):
+    assert client.post("/library/nosuchid/lock", json={"locked": True}).status_code == 404
+
+
+def test_rename_keeps_the_lock(client, uploaded):
+    """Renaming a job writes through to the library row (rename_upload), which
+    must not take the lock with it."""
+    svg_id = uploaded("sketch.svg")
+    client.post(f"/library/{svg_id}/lock", json={"locked": True})
+    state.rename_upload(svg_id, "Harbour at dusk")
+    assert _entry(client, svg_id)["locked"] is True
+
+
 # Ready status -------------------------------------------------------------
 #
 # There is no queue to join and nothing to commit: a job is either `ready` —

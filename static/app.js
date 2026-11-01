@@ -567,8 +567,18 @@ async function uploadAndQueue(file) {
 const libraryList = $("library-list");
 const libraryUsage = $("library-usage");
 const libraryCleanBtn = $("library-clean");
+const librarySelBar = $("library-selection");
+const librarySelCount = $("library-selection-count");
+const librarySelLock = $("library-sel-lock");
+const librarySelUnlock = $("library-sel-unlock");
+const librarySelDelete = $("library-sel-delete");
+const librarySelClear = $("library-sel-clear");
 let libraryEntries = [];
 let libraryBusy = false;
+// Row keys ticked for a bulk action. Held by key rather than as DOM state so
+// a re-render — every library action ends in one — doesn't silently drop a
+// selection the user is halfway through building.
+const librarySelection = new Set();
 
 function formatBytes(n) {
   if (!n) return "0 kB";
@@ -603,6 +613,7 @@ function renderLibrary() {
     li.className = "library-empty";
     li.textContent = t("library.empty");
     libraryList.appendChild(li);
+    renderLibrarySelection();
     return;
   }
   // A promoted copy of another row's optimized variant (see
@@ -630,23 +641,69 @@ function renderLibrary() {
     const li = document.createElement("li");
     li.dataset.svgId = e.svg_id;
     li.dataset.variant = e.variant;
+    li.dataset.key = e.key;
     const badges = [];
     if (e.variant === "optimized") {
       badges.push(`<span class="library-badge" title="${escapeHtml(t("library.optimized_title"))}">${escapeHtml(t("library.optimized"))}</span>`);
     }
+    if (e.locked) {
+      badges.push(`<span class="library-badge locked" title="${escapeHtml(t("library.locked_title"))}">${escapeHtml(t("library.locked"))}</span>`);
+    }
     if (e.in_use) {
       badges.push(`<span class="library-badge in-use" title="${escapeHtml(t("library.in_use_title"))}">${escapeHtml(t("library.in_use"))}</span>`);
     }
+    // The lock lives on the drawing, so it is offered on the source row only —
+    // the optimized row shows the badge it inherits but has no toggle of its
+    // own, which would otherwise read as two independent locks.
+    const lockBtn = e.variant === "optimized" ? "" : `
+        <button type="button" class="icon-btn library-lock${e.locked ? " on" : ""}" title="${escapeHtml(t(e.locked ? "library.unlock_title" : "library.lock_title"))}">${e.locked ? "🔒" : "🔓"}</button>`;
+    const delTitle = e.locked ? t("library.delete_locked_title") : t("library.delete_title");
     li.innerHTML = `
+      <input type="checkbox" class="library-check" title="${escapeHtml(t("library.select_title"))}"${librarySelection.has(e.key) ? " checked" : ""} />
       <span class="library-name" title="${escapeHtml(e.filename)}">${escapeHtml(e.filename)}</span>
       ${badges.join("")}
       <span class="library-meta">${escapeHtml(formatBytes(e.size_bytes + (derivedBytes.get(e.key) || 0)))}</span>
       <span class="library-actions">
-        <button type="button" class="icon-btn library-add" title="${escapeHtml(t("library.add"))}" data-i18n-title="library.add">+</button>
-        <button type="button" class="icon-btn library-del" title="${escapeHtml(t("library.delete_title"))}" data-i18n-title="library.delete_title">✕</button>
+        <button type="button" class="icon-btn library-add" title="${escapeHtml(t("library.add"))}" data-i18n-title="library.add">+</button>${lockBtn}
+        <button type="button" class="icon-btn library-del" title="${escapeHtml(delTitle)}"${e.locked ? " disabled" : ""}>✕</button>
       </span>`;
     libraryList.appendChild(li);
   }
+  renderLibrarySelection();
+}
+
+// Bulk actions act on the rows actually on screen, so a key whose row went
+// away with the last action (deleted, or folded into its parent row) must not
+// linger and silently widen the next Delete.
+function pruneLibrarySelection() {
+  const live = new Set(
+    Array.from(libraryList.querySelectorAll("li[data-key]"), (li) => li.dataset.key));
+  for (const key of Array.from(librarySelection)) {
+    if (!live.has(key)) librarySelection.delete(key);
+  }
+}
+
+function selectedEntries() {
+  return libraryEntries.filter((e) => librarySelection.has(e.key));
+}
+
+function renderLibrarySelection() {
+  pruneLibrarySelection();
+  const rows = selectedEntries();
+  // Follows the list it belongs to, so a refresh while the calibration tab is
+  // up doesn't pop the bar back over it.
+  librarySelBar.hidden = !rows.length || libraryList.hidden;
+  if (!rows.length) return;
+  librarySelCount.textContent = t("library.selected", {
+    count: rows.length,
+    size: formatBytes(rows.reduce((n, e) => n + e.size_bytes, 0)),
+  });
+  // Both halves of the toggle are offered rather than one guessed from the
+  // mixed selection: with a mix of locked and unlocked rows, either single
+  // button would be wrong for half of them.
+  librarySelLock.disabled = rows.every((e) => e.locked);
+  librarySelUnlock.disabled = rows.every((e) => !e.locked);
+  librarySelDelete.disabled = rows.every((e) => e.locked || e.in_use);
 }
 
 // Delegated once, so re-rendering rows never stacks duplicate listeners.
@@ -657,6 +714,18 @@ libraryList.addEventListener("click", async (ev) => {
   const variant = li.dataset.variant;
   const entry = libraryEntries.find((e) => e.svg_id === svg_id && e.variant === variant);
 
+  if (ev.target.closest(".library-check")) {
+    // The checkbox has already flipped itself by the time this runs, so follow
+    // it rather than toggling the set and fighting the DOM over which is right.
+    if (ev.target.checked) librarySelection.add(li.dataset.key);
+    else librarySelection.delete(li.dataset.key);
+    renderLibrarySelection();
+    return;
+  }
+  if (ev.target.closest(".library-lock")) {
+    await libraryAction(() => setLibraryLock(svg_id, !(entry && entry.locked)));
+    return;
+  }
   if (ev.target.closest(".library-del")) {
     if (!confirm(t("library.confirm_delete", { name: entry ? entry.filename : svg_id }))) return;
     await libraryAction(() => fetch(`/library/${svg_id}?variant=${variant}`, { method: "DELETE" }));
@@ -712,6 +781,63 @@ async function libraryAction(run) {
   }
 }
 
+function setLibraryLock(svg_id, locked) {
+  return fetch(`/library/${svg_id}/lock`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ locked }),
+  });
+}
+
+// One request per row rather than a bulk endpoint: the per-row route already
+// refuses what must not be deleted (in use, locked), so the loop inherits
+// those rules instead of restating them, and a refusal costs one skipped row
+// rather than the whole batch.
+librarySelDelete.addEventListener("click", async () => {
+  const rows = selectedEntries();
+  // Deleting a source takes its .opt.svg with it (see delete_svg_files), so an
+  // optimized row whose source is also going would 404 on its own turn and be
+  // counted as a failure it isn't.
+  const sources = new Set(rows.filter((e) => e.variant === "source").map((e) => e.svg_id));
+  const targets = rows.filter((e) => !(e.variant === "optimized" && sources.has(e.svg_id)));
+  if (!targets.length) return;
+  if (!confirm(t("library.confirm_delete_many", { count: targets.length }))) return;
+  let done = 0;
+  let skipped = 0;
+  await libraryAction(async () => {
+    for (const e of targets) {
+      const res = await fetch(`/library/${e.svg_id}?variant=${e.variant}`, { method: "DELETE" });
+      if (res.ok) {
+        done++;
+        librarySelection.delete(e.key);
+      } else {
+        skipped++;
+      }
+    }
+  });
+  if (skipped) {
+    uploadError.textContent = t("library.bulk_result", { done, skipped });
+    uploadError.hidden = false;
+  }
+});
+
+for (const [btn, locked] of [[librarySelLock, true], [librarySelUnlock, false]]) {
+  btn.addEventListener("click", async () => {
+    // Keyed by drawing: a source row and its optimized row are one lock, and
+    // ticking both must not fire the same change twice.
+    const ids = new Set(selectedEntries().map((e) => e.svg_id));
+    if (!ids.size) return;
+    await libraryAction(async () => {
+      for (const svg_id of ids) await setLibraryLock(svg_id, locked);
+    });
+  });
+}
+
+librarySelClear.addEventListener("click", () => {
+  librarySelection.clear();
+  renderLibrary();
+});
+
 // Clean-up confirm. Modelled on the shutdown modal rather than the dirty-update
 // one: a destructive folder operation wants its result reported in place.
 const libraryCleanModal = $("library-clean-modal");
@@ -723,15 +849,19 @@ const libraryCleanMessage = $("library-clean-message");
 function closeLibraryClean() { libraryCleanModal.hidden = true; }
 
 libraryCleanBtn.addEventListener("click", () => {
-  const spare = libraryEntries.filter((e) => !e.in_use);
+  const spare = libraryEntries.filter((e) => !e.in_use && !e.locked);
   const bytes = spare.reduce((n, e) => n + e.size_bytes, 0);
+  // Counted by drawing, not by row: a locked drawing with a cached
+  // optimization has two rows and is one thing being kept.
+  const held = new Set(libraryEntries.filter((e) => e.locked).map((e) => e.svg_id)).size;
   libraryCleanMessage.textContent = "";
   libraryCleanMessage.className = "muted";
   libraryCleanConfirm.disabled = !spare.length;
   libraryCleanCancel.disabled = false;
-  libraryCleanNote.textContent = spare.length
+  libraryCleanNote.textContent = (spare.length
     ? t("library.clean_confirm", { count: spare.length, size: formatBytes(bytes) })
-    : t("library.nothing_to_clean");
+    : t("library.nothing_to_clean"))
+    + (held ? " " + t("library.clean_locked_note", { count: held }) : "");
   libraryCleanModal.hidden = false;
 });
 libraryCleanCancel.addEventListener("click", closeLibraryClean);
@@ -783,6 +913,9 @@ libraryTabs.addEventListener("click", (ev) => {
   calibrationList.hidden = !isCal;
   libraryUsage.hidden = isCal;
   libraryCleanBtn.hidden = isCal;
+  // The bar belongs to the library list; on the calibration tab it is hidden
+  // whatever is ticked, and switching back finds the selection intact.
+  librarySelBar.hidden = isCal || !librarySelection.size;
   if (isCal && calibrationFiles === null) loadCalibrationLibrary();
 });
 

@@ -1113,6 +1113,17 @@
           </div>
           <ul id="library-list"></ul>
           <ul id="calibration-list" hidden></ul>
+          <div id="library-selection" class="library-selection" hidden>
+            <span id="library-selection-count"></span>
+            <button type="button" id="library-sel-lock" class="neutral"
+                    data-i18n="library.lock">Lock</button>
+            <button type="button" id="library-sel-unlock" class="neutral"
+                    data-i18n="library.unlock">Unlock</button>
+            <button type="button" id="library-sel-delete" class="danger"
+                    data-i18n="library.delete">Delete</button>
+            <button type="button" id="library-sel-clear" class="neutral"
+                    data-i18n="library.clear_selection">Clear</button>
+          </div>
         </div>
       </div>
       <input type="file" id="file-input" accept=".svg,image/svg+xml" multiple class="visually-hidden" />
