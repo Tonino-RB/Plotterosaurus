@@ -1567,3 +1567,20 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 .recording-actions button { padding: 0.15rem 0.5rem; font-size: 0.75rem; }
 .recording-video { display: block; width: 100%; margin-top: 0.5rem; border-radius: 6px; }
 .recordings-empty { padding: 0.9rem; text-align: center; color: var(--text-faint); font-size: 0.85rem; }
+
+/* Marks the two knobs that only bite at the next layer. cornering and
+   acceleration_penup feed ad.params, which plot_run() reads once per stage
+   when it plans the trajectory — so unlike the other nine, dragging them
+   mid-layer changes nothing you can see until the next one starts. */
+.next-layer-tag {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: 0.7rem;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: 0.05rem;
+}

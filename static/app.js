@@ -2137,6 +2137,61 @@ function startTitleRename(card) {
   });
 }
 
+// The eleven knobs /queue/live-settings accepts, split by when the change
+// actually bites. cornering and acceleration_penup feed ad.params, which
+// plot_run() reads once per stage when it plans the trajectory, so a change to
+// those only takes effect from the next layer; the rest land at the next
+// pause_check(). See set_live_plot_settings in plot_worker.py — this list is
+// that function's, and the two must not drift apart.
+const LIVE_KNOBS_NOW = [
+  ".speed-pendown", ".speed-penup", ".accel",
+  ".pen-rate-lower", ".pen-rate-raise", ".pen-delay-down", ".pen-delay-up",
+];
+const LIVE_KNOBS_NEXT_STAGE = [".accel-penup", ".cornering"];
+const PEN_HEIGHT_KNOBS = [".pen-pos-up", ".pen-pos-down"];
+
+// Which of them this job's current status will actually accept.
+//
+// Three different backends sit behind these inputs and each refuses in a
+// different state: PATCH /jobs/{id} rejects anything but ready/completed/
+// failed/cancelled, set_live_plot_settings demands "plotting", and
+// set_live_pen_heights demands "awaiting_pen_change". Left unguarded the
+// inputs look editable in every state and a drag at a pen-change pause falls
+// through to the PATCH, which answers 409. Disable instead of lying.
+function syncParamEditability(card, job) {
+  const active = job.job_id === serverState.active_id;
+  const editable = ["ready", "completed", "failed", "cancelled"].includes(job.status);
+  const plotting = active && job.status === "plotting";
+  const atPenChange = active && job.status === "awaiting_pen_change";
+
+  const speeds = editable || plotting;
+  const heights = editable || plotting || atPenChange;
+  let why = "";
+  if (!speeds && atPenChange) why = t("card.params_locked_pen_change");
+  else if (!speeds) why = t("card.params_locked_busy", { status: t(`status.${job.status}`) });
+
+  for (const sel of [...LIVE_KNOBS_NOW, ...LIVE_KNOBS_NEXT_STAGE]) {
+    for (const el of card.querySelectorAll(`${sel}, ${sel}-slider`)) {
+      el.disabled = !speeds;
+      el.title = speeds ? "" : why;
+    }
+  }
+  for (const sel of PEN_HEIGHT_KNOBS) {
+    for (const el of card.querySelectorAll(`${sel}, ${sel}-slider`)) {
+      el.disabled = !heights;
+      el.title = heights ? "" : why;
+    }
+  }
+
+  const note = card.querySelector(".params-live-note");
+  if (note) {
+    note.textContent = plotting ? t("card.params_live_note")
+      : atPenChange ? t("card.params_live_note_pen_change")
+      : why || t("card.params_live_note_idle");
+    note.classList.toggle("warn", !!why);
+  }
+}
+
 function updateCard(card, job) {
   const ctx = cardCtx.get(job.job_id) || {};
 
@@ -2181,6 +2236,7 @@ function updateCard(card, job) {
   updateGridArrangement(card, job);
   syncOptimizeExpertUndoBtn(card, job);
   applyPenPosBounds(card);
+  syncParamEditability(card, job);
   if (job.estimated_total_seconds) subParts.push(formatDuration(Math.round(job.estimated_total_seconds)));
   // Surface the SVG-level pre-optimize state on queued cards so the user knows
   // a future "Plot" click won't be instant if their SVG is still in the
