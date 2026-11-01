@@ -147,6 +147,7 @@ function renderLayout(mode) {
   const consoleOn = mode === "console";
   syncDock(consoleOn);
   consoleRail.hidden = !consoleOn;
+  $("console-resizer").hidden = !consoleOn;
   const icon = layoutBtn.querySelector(consoleOn ? ".layout-icon-stack" : ".layout-icon-console");
   const other = layoutBtn.querySelector(consoleOn ? ".layout-icon-console" : ".layout-icon-stack");
   if (icon) icon.hidden = false;
@@ -175,6 +176,78 @@ function applyLayout(mode) {
 //
 // A running plot does not steal the stage: you pick what you are looking at,
 // so a plot can run while you prepare the next job.
+// Drag handles between the panels.
+//
+// Each writes a CSS custom property on :root and the grids read it, so the
+// layout stays declarative and what gets stored is one number. Clamped so a
+// panel can never be dragged to nothing, or past the point where the other
+// one is unusable.
+const RESIZERS = [
+  { el: $("console-resizer"), prop: "--rail-w", key: "railW",
+    min: 240, max: () => Math.min(620, window.innerWidth * 0.45), sign: 1 },
+];
+
+function readStoredWidth(key, fallback) {
+  try {
+    const v = parseInt(localStorage.getItem(key), 10);
+    if (Number.isFinite(v)) return v;
+  } catch (e) { /* blocked storage falls back to the default */ }
+  return fallback;
+}
+
+function applyPanelWidth(prop, key, px) {
+  document.documentElement.style.setProperty(prop, `${px}px`);
+  try { localStorage.setItem(key, String(px)); } catch (e) { /* not persisted */ }
+}
+
+function enableResizer(cfg, getStart) {
+  const el = cfg.el;
+  if (!el) return;
+  let drag = null;
+  el.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    drag = { x0: ev.clientX, start: getStart() };
+    el.setPointerCapture(ev.pointerId);
+    el.classList.add("dragging");
+    document.body.classList.add("resizing");
+    ev.preventDefault();
+  });
+  el.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const max = typeof cfg.max === "function" ? cfg.max() : cfg.max;
+    const next = Math.round(drag.start + cfg.sign * (ev.clientX - drag.x0));
+    applyPanelWidth(cfg.prop, cfg.key, Math.max(cfg.min, Math.min(max, next)));
+  });
+  const end = (ev) => {
+    if (!drag) return;
+    drag = null;
+    el.classList.remove("dragging");
+    document.body.classList.remove("resizing");
+    if (el.hasPointerCapture?.(ev.pointerId)) el.releasePointerCapture(ev.pointerId);
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+}
+
+// Restore both widths before the first paint of the console.
+function restorePanelWidths() {
+  applyPanelWidth("--rail-w", "railW", readStoredWidth("railW", 340));
+  applyPanelWidth("--inspector-w", "inspectorW", readStoredWidth("inspectorW", 360));
+}
+restorePanelWidths();
+enableResizer(RESIZERS[0], () =>
+  parseInt(getComputedStyle(document.documentElement).getPropertyValue("--rail-w"), 10) || 340);
+
+// The bed/inspector handle lives inside a card, so it is wired per card in
+// buildCard. Dragging it right shrinks the inspector, hence sign -1.
+function enableColumnResizer(card) {
+  const el = card.querySelector(".col-resizer");
+  enableResizer({ el, prop: "--inspector-w", key: "inspectorW",
+                  min: 260, max: () => Math.min(720, window.innerWidth * 0.5), sign: -1 },
+                () => parseInt(getComputedStyle(document.documentElement)
+                  .getPropertyValue("--inspector-w"), 10) || 360);
+}
+
 function syncConsole() {
   const consoleOn = document.body.classList.contains("console-mode");
   const inQueue = (id) => id && serverState.queue.some((j) => j.job_id === id);
@@ -228,6 +301,33 @@ function renderConsoleRail() {
     ].filter(Boolean).join(" · ");
 
     li.append(name, chip, meta);
+
+    // The per-job actions belong to the row, not to the card on the stage:
+    // reordering and deleting are things you do to an item in a list. Each
+    // one clicks the card's real button, so there is one implementation of
+    // every action and whatever hides or disables the original applies here.
+    const card = cardEls.get(job.job_id);
+    if (card) {
+      const acts = document.createElement("span");
+      acts.className = "rail-actions";
+      for (const sel of [".job-move-top", ".job-move-up", ".job-move-down",
+                         ".job-move-bottom", ".job-requeue", ".job-delete"]) {
+        const src = card.querySelector(sel);
+        if (!src || src.hidden) continue;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "icon-btn";
+        b.textContent = src.textContent;
+        b.title = src.title;
+        b.disabled = src.disabled;
+        b.addEventListener("click", (ev) => {
+          ev.stopPropagation();          // the row behind it selects a job
+          src.click();
+        });
+        acts.appendChild(b);
+      }
+      if (acts.childElementCount) li.appendChild(acts);
+    }
 
     if (job.job_id === serverState.active_id) {
       const total = job.progress_total_seconds || job.estimated_total_seconds || 0;
@@ -1963,6 +2063,7 @@ function createCardForJob(job) {
   // card showed is remembered per job, because switching tab to check the
   // paper size and losing your place in Prepare is worse than no tabs at all.
   enableBedDrag(card);
+  enableColumnResizer(card);
 
   const cardTabs = card.querySelector(".card-tabs");
   if (cardTabs) {

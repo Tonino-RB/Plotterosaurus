@@ -805,7 +805,7 @@ label.inline-check input[type="checkbox"] { margin: 0; }
   background: var(--surface);
   color: var(--text);
   border: 0;
-  padding: 0 0.6rem;
+  padding: 0 1rem;
   height: 2.35rem;
   font-size: 0.9rem;
   cursor: pointer;
@@ -1633,21 +1633,41 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
      column: the stage. Each left-hand block has its own row — an earlier
      version put two of them in one grid area, where they rendered on top of
      each other. */
+  /* An app shell: the page itself never scrolls, each panel scrolls its own
+     contents. The header and the dock are fixed bands and main takes what is
+     left, so the bed stays put while you work instead of the whole document
+     sliding under you. */
+  body.console-mode {
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  body.console-mode > header { flex: none; }
+  body.console-mode > main { flex: 1; min-height: 0; }
+  body.console-mode #console-dock { position: static; flex: none; max-height: 40vh; }
+
   body.console-mode main {
     display: grid;
-    grid-template-columns: 320px minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-columns: var(--rail-w, 340px) 7px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas:
-      "upload stage"
-      "rail   stage";
-    gap: 1rem;
+      "upload resize stage"
+      "rail   resize stage";
+    gap: 0 1rem;
+    row-gap: 1rem;
     max-width: none;
-    align-items: start;
-    padding: 1rem 1rem 5.5rem;
+    width: 100%;
+    margin: 0;
+    align-items: stretch;
+    padding: 1rem;
   }
   body.console-mode #upload-section { grid-area: upload; min-width: 0; }
-  body.console-mode #console-rail   { grid-area: rail; display: block; min-width: 0; }
-  body.console-mode #queue-section  { grid-area: stage; min-width: 0; margin-top: 0; }
+  body.console-mode #console-rail   { grid-area: rail; display: block; min-width: 0;
+    overflow-y: auto; }
+  body.console-mode #queue-section  { grid-area: stage; min-width: 0; margin-top: 0;
+    overflow-y: auto; }
+  body.console-mode #console-resizer { grid-area: resize; }
 
   /* The rail is one narrow column, so the drop zone sits above the library
      rather than beside it. #library-panel carries height:160px to line up
@@ -1669,10 +1689,11 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   /* The stage: the card's two columns side by side — bed, then inspector. */
   body.console-mode .job-card.console-focus .columns {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr) 7px var(--inspector-w, 360px);
+    gap: 0 1rem;
     align-items: start;
   }
+  body.console-mode .job-card.console-focus .col-resizer { display: block; }
   body.console-mode .job-card.console-focus .col-preview { position: sticky; top: 1rem; }
   body.console-mode .job-card.console-focus .svg-preview { height: min(68vh, 740px); }
 
@@ -1844,3 +1865,75 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 .segmented.orientation svg { width: 1rem; height: 1rem; flex: 0 0 auto; }
 body.console-mode .job-card.console-focus .segmented.orientation .seg-label { display: none; }
 .segmented.orientation .seg-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The library's head and bulk bar are flex rows that never wrapped. Side by
+   side with the drop zone there was always room; in the console's 320px rail
+   their min-content is wider than the column, so they spilled over the stage.
+   Wrapping is inert wherever they already fit. */
+body.console-mode .library-head { flex-wrap: wrap; min-width: 0; }
+body.console-mode .library-selection { flex-wrap: wrap; }
+body.console-mode #library-list li,
+body.console-mode #calibration-list li { flex-wrap: wrap; min-width: 0; }
+body.console-mode .segmented button { padding: 0 0.6rem; }
+
+@media (min-width: 1024px) {
+  /* Belt and braces: the rail is a fixed 320px track, so nothing inside it
+     may paint outside it. */
+  body.console-mode #upload-section,
+  body.console-mode #library-panel,
+  body.console-mode #console-rail { min-width: 0; max-width: 100%; }
+  body.console-mode #library-panel { overflow: hidden; }
+
+  /* Reordering and deleting act on the item in the list, so the row carries
+     them and the card on the stage does not. */
+  body.console-mode .job-card.console-focus .job-actions { display: none; }
+  .rail-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 0.1rem;
+    margin-top: 0.1rem;
+  }
+  .rail-actions .icon-btn {
+    font-size: 0.95rem;
+    min-width: 1.6rem;
+    height: 1.6rem;
+    padding: 0 0.2rem;
+  }
+}
+
+/* The handles themselves. A thin hit area with a visible grip line, which
+   widens on hover so it can be found without being decoration the rest of the
+   time. They only exist in the console: the stacked layout has no two panels
+   to divide. */
+#console-resizer, .col-resizer { display: none; }
+#console-resizer[hidden] { display: none; }
+
+@media (min-width: 1024px) {
+  #console-resizer { display: block; }
+  #console-resizer, .col-resizer {
+    position: relative;
+    cursor: col-resize;
+    touch-action: none;
+    align-self: stretch;
+  }
+  #console-resizer::before, .col-resizer::before {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0; left: 50%;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--border);
+    transition: background 0.1s, width 0.1s;
+  }
+  #console-resizer:hover::before, .col-resizer:hover::before,
+  #console-resizer.dragging::before, .col-resizer.dragging::before {
+    background: var(--accent);
+    width: 3px;
+    margin-left: -1.5px;
+  }
+  /* While a handle is being dragged, text must not start selecting under the
+     pointer. Nothing else needs blocking: the handle holds pointer capture,
+     so every move and the release are routed to it whatever is underneath —
+     and a blanket pointer-events:none would have disabled the handle too. */
+  body.resizing { cursor: col-resize; user-select: none; }
+}

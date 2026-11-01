@@ -1241,6 +1241,10 @@
          is what keeps card.querySelector() working for every control inside
          a card, and it lets the rail go on listing a job whose card is on the
          stage. -->
+    <!-- Drag handles. Both live in the grid they resize and write a CSS
+         custom property, so the layout stays declarative and the stored width
+         is a single number. -->
+    <div id="console-resizer" role="separator" aria-orientation="vertical" tabindex="0" hidden></div>
     <nav id="console-rail" hidden>
       <span class="rail-label" data-i18n="queue.title">Queue</span>
       <ul id="console-rail-list"></ul>
@@ -1350,6 +1354,7 @@
               <div><span data-i18n="plotinfo.pen_lifts">Pen lifts</span><strong class="pen-lifts">—</strong></div>
             </div>
           </div>
+          <div class="col-resizer" role="separator" aria-orientation="vertical" tabindex="0"></div>
           <div class="col-form">
           <div class="segmented card-tabs" role="tablist">
             <button type="button" data-val="place" class="active" data-i18n="card.tab_place">Place</button>
