@@ -42,6 +42,47 @@ const calibrationFileRunBtn = $("calibration-file-run-btn");
 const cameraControls = $("camera-controls");
 const cameraStartBtn = $("camera-start-btn");
 const cameraPauseBtn = $("camera-pause-btn");
+// Theme. Three states cycled by one button: system (store nothing, let
+// prefers-color-scheme decide) -> light -> dark -> system. The head script has
+// already stamped data-theme before first paint; this only keeps the icon and
+// tooltip in step and handles clicks.
+const themeBtn = $("theme-btn");
+const THEME_MODES = ["system", "light", "dark"];
+
+function currentTheme() {
+  try {
+    const saved = localStorage.getItem("theme");
+    if (THEME_MODES.includes(saved)) return saved;
+  } catch (e) { /* blocked storage reads as system */ }
+  return "system";
+}
+
+function renderTheme(mode) {
+  if (mode === "system") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", mode);
+  for (const m of THEME_MODES) {
+    const icon = themeBtn.querySelector(`.theme-icon-${m}`);
+    if (icon) icon.hidden = m !== mode;
+  }
+  const label = t(`theme.${mode}`);
+  themeBtn.title = label;
+  themeBtn.setAttribute("aria-label", label);
+}
+
+function applyTheme(mode) {
+  try {
+    if (mode === "system") localStorage.removeItem("theme");
+    else localStorage.setItem("theme", mode);
+  } catch (e) { /* the choice just won't survive a reload */ }
+  renderTheme(mode);
+}
+
+themeBtn.addEventListener("click", () => {
+  applyTheme(THEME_MODES[(THEME_MODES.indexOf(currentTheme()) + 1) % THEME_MODES.length]);
+});
+// app.js is injected after I18N.init() resolves, so t() is ready here.
+renderTheme(currentTheme());
+
 const cameraResumeBtn = $("camera-resume-btn");
 const cameraStopBtn = $("camera-stop-btn");
 const cameraRecordingIndicator = $("camera-recording-indicator");
@@ -6589,6 +6630,7 @@ I18N.onLanguageChange(() => {
   });
   if (updateStatus) renderUpdateStatus(updateStatus);
   renderSkewClearance();
+  renderTheme(currentTheme());
   // applyStatic() just reset the rate-field labels and the mode-aware legends.
   decorateRateLabels();
   applyRateLegendMode();
