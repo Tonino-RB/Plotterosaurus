@@ -406,15 +406,68 @@ main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
    margin-top this area doesn't want. */
 .upload-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
 
-/* The only breakpoint in this stylesheet, and it is for a narrowed desktop
-   window, NOT for phones. index.html deliberately ships no viewport meta tag,
-   so a phone lays the page out at ~980px and scales it down — the desktop
-   layout, pinch-zoomed, which is the intended experience. That means this query
-   never matches on a phone. Adding the viewport tag would switch the stacked
-   layout on, and the stacked layout is worse for a UI built around a preview
-   canvas sitting next to the controls that change it. Don't "fix" it. */
-@media (max-width: 800px) {
+/* Four tiers, and only the last is a different layout.
+
+   >= 1200px  desktop. `main` is already capped at 1200px, so nothing to do.
+   1024-1199  iPad landscape (1180pt). Under that cap, so the desktop layout
+              fits at device width with no horizontal scroll and no CSS here.
+   720-1023   iPad portrait (820pt). Two columns of ~390px each: the preview
+              still sits beside the controls that change it, which is the
+              whole premise. Touch targets grow to 44pt.
+   < 720px    phone. Below this the premise genuinely fails — two 350px
+              columns help nobody — so the layout stacks on purpose.
+
+   720 rather than 800 is the point of the number: 820pt must land in the
+   two-column tier, not the stacked one. */
+@media (max-width: 720px) {
   .columns, .upload-columns { grid-template-columns: 1fr; }
+}
+
+/* Touch. Below 1024px assume a finger: 32px targets are under Apple's 44pt
+   minimum on every tablet and about a third of it on a phone. Applied by
+   width rather than by `pointer: coarse` so a narrowed desktop window gets
+   the same comfortable targets instead of a layout that depends on which
+   device you happen to be holding. */
+@media (max-width: 1023px) {
+  .icon-btn { min-width: 2.75rem; height: 2.75rem; }
+  .library-actions .icon-btn { min-width: 2.5rem; height: 2.5rem; }
+  .layer-move .icon-btn { min-width: 2.25rem; height: 2.25rem; }
+  button { min-height: 2.75rem; }
+  input[type="checkbox"], input[type="radio"] { width: 1.15rem; height: 1.15rem; }
+}
+
+/* Overflow. Three fixed widths predate the viewport tag and assumed a ~980px
+   layout; at 390px each of them pushes the page sideways. A page that scrolls
+   horizontally while you are trying to hit Pause is the worst version of
+   this. */
+@media (max-width: 1023px) {
+  /* min-width beat max-width: 90vw, so every modal overflowed a 390px screen
+     by 30px. */
+  .modal-card { min-width: min(420px, 100% - 2rem); }
+  .machine-rotate-field { min-width: 0; }
+  .grow { min-width: 0; }
+  .field { min-width: 0; }
+}
+
+/* A fixed 500px preview is 59% of an iPhone 12's screen whatever the sheet's
+   aspect, which pushes everything that acts on it below the fold. Cap it
+   against the viewport instead; the bed inside still lays out from the paper
+   dimensions, so the drawing's proportions are unchanged. */
+@media (max-width: 1023px) {
+  .svg-preview { height: min(500px, 55vh); }
+}
+
+/* The header is the one bar that cannot wrap on its own: `body > header` and
+   `.header-right` are both flex with no wrap, so at 390px the title plus the
+   status pill plus four 44pt buttons push the page sideways. Let it wrap, and
+   give the status pill the full row it needs to stay the thing you read
+   first. `main`'s padding comes in too — 1.5rem a side costs 48px of a
+   390px screen. */
+@media (max-width: 720px) {
+  body > header { flex-wrap: wrap; gap: 0.6rem 1rem; padding: 0.75rem 1rem; }
+  .header-right { flex-wrap: wrap; row-gap: 0.4rem; }
+  main { padding: 1rem 0.75rem; }
+  .modal-card { padding: 1rem; }
 }
 
 h2 { font-size: 1rem; margin: 0 0 0.5rem 0; color: var(--text-soft); }

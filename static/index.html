@@ -2,13 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <!-- No <meta name="viewport"> on purpose. Without it a phone lays this page
-       out in a ~980px virtual viewport and scales it down — the desktop layout,
-       pinch-zoomed — which is the intended experience. This UI is built around a
-       paper preview sitting beside the controls that change it, and the stacked
-       single-column layout separates the two, which is worse. Adding the tag
-       would switch that stacked layout on (see the @media rule in style.css,
-       which consequently only ever matches a narrowed desktop window). -->
+  <!-- This page used to ship no viewport tag on purpose: without one a phone
+       lays it out in a ~980px virtual viewport and scales it down, giving the
+       desktop layout pinch-zoomed. The reasoning was that this UI is built
+       around a paper preview sitting beside the controls that change it, and a
+       stacked single-column layout separates the two.
+
+       That reasoning still holds, and the breakpoint now honours it — it moved
+       from 800px to 720px precisely so an iPad in portrait (820pt) keeps both
+       columns. What the old decision cost was everything below that width:
+       0.40x on an iPhone 12, where 16px body text renders at 6.4pt and a 32px
+       button is a 12.7pt target. Pause, mid-plot, was unhittable.
+
+       So: the tag goes in, the premise is kept down to 720px, and below that
+       the layout stacks deliberately rather than by accident. No
+       user-scalable=no — pinch-zoom is how you check whether a hatch will land
+       where you think. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Plotterosaurus</title>
   <script>
     // Stamp the saved theme before the stylesheet paints, or the page flashes
