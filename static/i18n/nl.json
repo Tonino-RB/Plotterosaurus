@@ -150,6 +150,8 @@
   "error.requeue_failed": "Opnieuw in wachtrij zetten mislukt: {message}",
   "error.request_failed": "Verzoek mislukt: {message}",
   "progress.remaining": "Nog {time}",
+  "progress.stage": "laag {n} van {total}",
+  "progress.held": "Aangehouden — {time} resterend",
   "job.layers.one": "{count} laag",
   "job.layers.other": "{count} lagen",
   "preview.status.loading": "tekening laden…",

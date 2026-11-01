@@ -154,6 +154,8 @@
   "error.requeue_failed": "Re-queue failed: {message}",
   "error.request_failed": "Request failed: {message}",
   "progress.remaining": "{time} remaining",
+  "progress.stage": "stage {n} of {total}",
+  "progress.held": "Held — {time} left",
   "job.layers.one": "{count} layer",
   "job.layers.other": "{count} layers",
   "preview.status.loading": "loading drawing…",

@@ -150,6 +150,8 @@
   "error.requeue_failed": "再キューに失敗しました: {message}",
   "error.request_failed": "リクエストに失敗しました: {message}",
   "progress.remaining": "残り {time}",
+  "progress.stage": "レイヤー {n}/{total}",
+  "progress.held": "停止中 — 残り {time}",
   "job.layers.one": "{count} レイヤー",
   "job.layers.other": "{count} レイヤー",
   "preview.status.loading": "図面を読み込み中…",

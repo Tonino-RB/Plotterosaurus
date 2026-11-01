@@ -150,6 +150,8 @@
   "error.requeue_failed": "Error al volver a poner en cola: {message}",
   "error.request_failed": "La petición falló: {message}",
   "progress.remaining": "{time} restante",
+  "progress.stage": "capa {n} de {total}",
+  "progress.held": "En espera — quedan {time}",
   "job.layers.one": "{count} capa",
   "job.layers.other": "{count} capas",
   "preview.status.loading": "cargando dibujo…",

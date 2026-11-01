@@ -150,6 +150,8 @@
   "error.requeue_failed": "重新排队失败：{message}",
   "error.request_failed": "请求失败：{message}",
   "progress.remaining": "剩余 {time}",
+  "progress.stage": "图层 {n}/{total}",
+  "progress.held": "已暂停 — 剩余 {time}",
   "job.layers.one": "{count} 个图层",
   "job.layers.other": "{count} 个图层",
   "preview.status.loading": "正在加载图形…",

@@ -150,6 +150,8 @@
   "error.requeue_failed": "Erneutes Einreihen fehlgeschlagen: {message}",
   "error.request_failed": "Anfrage fehlgeschlagen: {message}",
   "progress.remaining": "Noch {time}",
+  "progress.stage": "Ebene {n} von {total}",
+  "progress.held": "Angehalten — {time} verbleibend",
   "job.layers.one": "{count} Ebene",
   "job.layers.other": "{count} Ebenen",
   "preview.status.loading": "Zeichnung wird geladen…",

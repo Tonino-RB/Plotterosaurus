@@ -150,6 +150,8 @@
   "error.requeue_failed": "Rimessa in coda fallita: {message}",
   "error.request_failed": "Richiesta fallita: {message}",
   "progress.remaining": "{time} rimanenti",
+  "progress.stage": "livello {n} di {total}",
+  "progress.held": "In attesa — {time} rimanenti",
   "job.layers.one": "{count} layer",
   "job.layers.other": "{count} layer",
   "preview.status.loading": "caricamento disegno…",

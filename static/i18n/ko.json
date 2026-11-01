@@ -150,6 +150,8 @@
   "error.requeue_failed": "다시 대기열에 추가 실패: {message}",
   "error.request_failed": "요청 실패: {message}",
   "progress.remaining": "{time} 남음",
+  "progress.stage": "레이어 {n}/{total}",
+  "progress.held": "대기 중 — {time} 남음",
   "job.layers.one": "{count}개 레이어",
   "job.layers.other": "{count}개 레이어",
   "preview.status.loading": "도면 불러오는 중…",

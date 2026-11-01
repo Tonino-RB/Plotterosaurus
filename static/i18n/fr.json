@@ -150,6 +150,8 @@
   "error.requeue_failed": "Échec de la remise en file : {message}",
   "error.request_failed": "Échec de la requête : {message}",
   "progress.remaining": "{time} restant",
+  "progress.stage": "calque {n} sur {total}",
+  "progress.held": "En attente — {time} restant",
   "job.layers.one": "{count} calque",
   "job.layers.other": "{count} calques",
   "preview.status.loading": "chargement du dessin…",

@@ -4684,15 +4684,54 @@ function applyTopControls() {
   const progressTotal = active
     ? (active.progress_total_seconds || active.estimated_total_seconds)
     : 0;
-  if (active && active.status === "plotting" && active.plotting_started_at && progressTotal > 0) {
+  // Three cases, not two. A pen-change pause used to hide the bar outright,
+  // which took away the sense of where you are in the plot at the one moment
+  // you stand at the machine deciding what to do. _bank_run_time has already
+  // folded the stage into run_elapsed_seconds by then, so the bar can be held
+  // at exactly where it stopped rather than animated or removed.
+  const held = active && ["paused", "awaiting_pen_change"].includes(active.status);
+  if (active && progressTotal > 0 &&
+      ((active.status === "plotting" && active.plotting_started_at) || held)) {
     queueProgress.hidden = false;
+    renderProgressWhat(active);
     renderProgressTicks(active, cardCtx.get(active.job_id), progressTotal);
-    startSharedElapsed(active.plotting_started_at,
-                       active.run_elapsed_seconds || 0, progressTotal);
+    if (held) {
+      stopSharedElapsed();
+      renderHeldProgress(active.run_elapsed_seconds || 0, progressTotal);
+    } else {
+      startSharedElapsed(active.plotting_started_at,
+                         active.run_elapsed_seconds || 0, progressTotal);
+    }
   } else {
     queueProgress.hidden = true;
     stopSharedElapsed();
   }
+}
+
+// What is on the bed, above the bar. The card carrying this can be scrolled
+// far out of view during a long plot, and the sticky bar is the one thing
+// always on screen.
+function renderProgressWhat(job) {
+  const whatEl = queueProgress.querySelector(".progress-what");
+  if (!whatEl) return;
+  const total = (job.stages || []).length;
+  const name = job.name || job.filename || "";
+  // current_stage_index points at the stage about to run, which at a
+  // pen-change pause is the next one — exactly what you want to read there.
+  const stage = total > 1
+    ? t("progress.stage", { n: Math.min(total, (job.current_stage_index || 0) + 1), total })
+    : "";
+  whatEl.textContent = [name, stage].filter(Boolean).join(" · ");
+}
+
+function renderHeldProgress(elapsedSecs, estTotal) {
+  const fill = queueProgress.querySelector(".progress-fill");
+  const timeEl = queueProgress.querySelector(".progress-time");
+  const pct = estTotal > 0 ? Math.min(100, (elapsedSecs / estTotal) * 100) : 0;
+  fill.style.width = `${pct}%`;
+  timeEl.textContent = t("progress.held", {
+    time: formatDuration(Math.round(Math.max(0, estTotal - elapsedSecs))),
+  });
 }
 
 function applyCameraControls() {

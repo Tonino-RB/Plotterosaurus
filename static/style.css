@@ -1584,3 +1584,14 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   white-space: nowrap;
   vertical-align: 0.05rem;
 }
+
+/* What is on the bed, above the sticky progress bar. During a long plot the
+   job card can be scrolled well out of view, and this bar is the only thing
+   always on screen — so it has to say which job and which layer, not just
+   how far along. */
+.progress-what {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-soft);
+  margin-bottom: 0.3rem;
+}

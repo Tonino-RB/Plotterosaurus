@@ -150,6 +150,8 @@
   "error.requeue_failed": "Falha ao voltar a colocar na fila: {message}",
   "error.request_failed": "Pedido falhou: {message}",
   "progress.remaining": "{time} restante",
+  "progress.stage": "camada {n} de {total}",
+  "progress.held": "Em espera — faltam {time}",
   "job.layers.one": "{count} camada",
   "job.layers.other": "{count} camadas",
   "preview.status.loading": "a carregar desenho…",
