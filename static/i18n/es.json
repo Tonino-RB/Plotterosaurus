@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "El número de cada capa en el panel Capas es su ID de capa de vpype: úsalo para seleccionar una capa, p. ej. color --layer 2 red, o --layer 2 en cualquier comando de vpype.",
   "apierror.regroup_failed": "No se pudo reagrupar este dibujo: {reason}",
   "layout.to_console": "Cambiar a la vista de consola",
-  "layout.to_stack": "Volver a la vista apilada"
+  "layout.to_stack": "Volver a la vista apilada",
+  "phone.remaining_of": "restante de {total}",
+  "phone.waiting_for_you": "Te espera",
+  "phone.load_next_pen": "Coloca el siguiente bolígrafo",
+  "phone.calibration_label": "Calibración — un toque",
+  "phone.placing_elsewhere": "Papel, márgenes y transformación necesitan la vista previa al lado: coloca el dibujo en una pantalla mayor."
 }

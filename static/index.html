@@ -1194,6 +1194,47 @@
       <div id="upload-error" class="error" hidden></div>
     </section>
 
+    <!-- Phone run view. Below 720px a plot in progress gets this instead of
+         the whole editor: one job, one question, one thumb. It is not a
+         reduction of the desktop card — it answers a different question, so
+         it is its own markup rather than a restyling. Populated by
+         renderPhoneRun() from the same serverState everything else reads. -->
+    <section id="phone-run" hidden>
+      <div class="pr-clock-wrap">
+        <span class="pr-clock"></span>
+        <span class="pr-clock-sub"></span>
+      </div>
+      <div class="pr-progress">
+        <div class="progress-bar"><div class="progress-fill"></div><div class="progress-ticks"></div></div>
+        <div class="pr-progress-meta"><span class="pr-stage"></span><span class="pr-pct"></span></div>
+      </div>
+      <div class="pr-callout" hidden>
+        <span class="pr-callout-label"></span>
+        <span class="pr-callout-title"></span>
+        <span class="pr-callout-body"></span>
+      </div>
+      <button type="button" class="pr-primary primary"></button>
+      <div class="pr-secondary"></div>
+      <div class="pr-calibration" hidden>
+        <span class="pr-section-label" data-i18n="phone.calibration_label">Calibration — one tap</span>
+        <div class="pr-calibration-rows"></div>
+      </div>
+      <div class="pr-nudge" hidden>
+        <span class="pr-section-label" data-i18n="controls.nudge_origin_label">Fine-tune origin (mm)</span>
+        <div class="pr-nudge-grid">
+          <span class="pr-axis">X</span>
+          <button type="button" class="pr-nudge-btn neutral" data-axis="x" data-step="-0.1">−</button>
+          <span class="pr-readout pr-readout-x">0.0</span>
+          <button type="button" class="pr-nudge-btn neutral" data-axis="x" data-step="0.1">+</button>
+          <span class="pr-axis">Y</span>
+          <button type="button" class="pr-nudge-btn neutral" data-axis="y" data-step="-0.1">−</button>
+          <span class="pr-readout pr-readout-y">0.0</span>
+          <button type="button" class="pr-nudge-btn neutral" data-axis="y" data-step="0.1">+</button>
+        </div>
+      </div>
+      <p class="pr-foot muted" data-i18n="phone.placing_elsewhere">Paper, margins and transform need the preview beside them — place a drawing on a bigger screen.</p>
+    </section>
+
     <!-- Console zones. Deliberately empty: syncConsole() moves the focused
          job's existing .col-preview and .col-form in here rather than
          rendering copies, so every node keeps its identity, its listeners and

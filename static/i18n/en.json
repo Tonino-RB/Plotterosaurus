@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "Each layer's number in the Layers panel is its vpype layer ID — target a layer with it, e.g. color --layer 2 red, or --layer 2 on any vpype command.",
   "apierror.regroup_failed": "Couldn't regroup this drawing: {reason}",
   "layout.to_console": "Switch to the console layout",
-  "layout.to_stack": "Switch back to the stacked layout"
+  "layout.to_stack": "Switch back to the stacked layout",
+  "phone.remaining_of": "remaining of {total}",
+  "phone.waiting_for_you": "Waiting for you",
+  "phone.load_next_pen": "Load the next pen",
+  "phone.calibration_label": "Calibration — one tap",
+  "phone.placing_elsewhere": "Paper, margins and transform need the preview beside them — place a drawing on a bigger screen."
 }

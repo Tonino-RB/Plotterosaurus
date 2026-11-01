@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "Het nummer van elke laag in het paneel Lagen is de vpype-laag-ID — gebruik het om een laag te selecteren, bijv. color --layer 2 red, of --layer 2 bij elke vpype-opdracht.",
   "apierror.regroup_failed": "Kan deze tekening niet hergroeperen: {reason}",
   "layout.to_console": "Naar de console-indeling",
-  "layout.to_stack": "Terug naar de gestapelde indeling"
+  "layout.to_stack": "Terug naar de gestapelde indeling",
+  "phone.remaining_of": "resterend van {total}",
+  "phone.waiting_for_you": "Wacht op jou",
+  "phone.load_next_pen": "Plaats de volgende pen",
+  "phone.calibration_label": "Kalibratie — één tik",
+  "phone.placing_elsewhere": "Papier, marges en transformatie hebben de voorvertoning ernaast nodig — plaats een tekening op een groter scherm."
 }

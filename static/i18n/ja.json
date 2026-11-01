@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "レイヤーパネルの各レイヤーの番号は vpype のレイヤー ID です。これでレイヤーを指定します。例: color --layer 2 red、または任意の vpype コマンドで --layer 2。",
   "apierror.regroup_failed": "この図を再グループ化できませんでした: {reason}",
   "layout.to_console": "コンソール表示に切替",
-  "layout.to_stack": "縦並び表示に戻す"
+  "layout.to_stack": "縦並び表示に戻す",
+  "phone.remaining_of": "残り（全 {total}）",
+  "phone.waiting_for_you": "お待ちしています",
+  "phone.load_next_pen": "次のペンをセット",
+  "phone.calibration_label": "キャリブレーション（ワンタップ）",
+  "phone.placing_elsewhere": "用紙・余白・変換はプレビューと並べて調整します。大きい画面で配置してください。"
 }

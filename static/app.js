@@ -137,9 +137,9 @@ function markDockPrimary() {
 
 function currentLayout() {
   try {
-    if (localStorage.getItem("layout") === "console") return "console";
-  } catch (e) { /* blocked storage reads as the stacked layout */ }
-  return "stack";
+    if (localStorage.getItem("layout") === "stack") return "stack";
+  } catch (e) { /* blocked storage reads as the console */ }
+  return "console";
 }
 
 function renderLayout(mode) {
@@ -158,7 +158,7 @@ function renderLayout(mode) {
 
 function applyLayout(mode) {
   try {
-    if (mode === "console") localStorage.setItem("layout", "console");
+    if (mode === "stack") localStorage.setItem("layout", "stack");
     else localStorage.removeItem("layout");
   } catch (e) { /* the choice just won't survive a reload */ }
   renderLayout(mode);
@@ -205,7 +205,11 @@ function syncConsole() {
 layoutBtn.addEventListener("click", () => {
   applyLayout(currentLayout() === "console" ? "stack" : "console");
 });
-renderLayout(currentLayout());
+// The boot call lives next to serverState's declaration, not here: syncConsole
+// reads serverState and cardEls, and a const is in its temporal dead zone
+// until its own line runs. Booting here worked in the stacked layout only
+// because syncConsole returns before touching either — and threw on every
+// reload once the console was the saved choice.
 
 const cameraResumeBtn = $("camera-resume-btn");
 const cameraStopBtn = $("camera-stop-btn");
@@ -516,6 +520,9 @@ const PAPER_SIZES = {
 // Runtime state mirrored from the server.
 let serverState = { queue: [], active_id: null, status: "idle" };
 const cardEls = new Map();                 // job_id → card DOM element
+
+// Safe here: serverState and cardEls both exist (see renderLayout above).
+renderLayout(currentLayout());
 const cardCtx = new Map();                 // job_id → per-card state (svg metadata, manual-fit flag, render timer)
 let sharedElapsedTimer = null;             // single interval for the sticky-bar progress
 
@@ -4668,13 +4675,32 @@ async function postNudge(dx, dy, confirmBelowOrigin) {
   }
 }
 
-originNudge.querySelectorAll(".nudge-btn").forEach((btn) => {
+// Both the sticky bar's nudge and the phone run view's: same handler, same
+// endpoint, so there is one implementation of a nudge.
+document.querySelectorAll("#origin-nudge .nudge-btn, #phone-run .pr-nudge-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const step = parseFloat(btn.dataset.step);
     if (btn.dataset.axis === "x") postNudge(step, 0, false);
     else postNudge(0, step, false);
   });
 });
+
+// The clock has to move between state broadcasts or it reads as frozen at the
+// one moment a person is watching it. Ticks only while a plot is running;
+// every other state's numbers are static anyway.
+let phoneRunTimer = null;
+function startPhoneRunClock() {
+  stopPhoneRunClock();
+  phoneRunTimer = setInterval(() => {
+    const a = serverState.active_id
+      ? serverState.queue.find((j) => j.job_id === serverState.active_id) : null;
+    if (!a || a.status !== "plotting") { stopPhoneRunClock(); return; }
+    renderPhoneRun();
+  }, 1000);
+}
+function stopPhoneRunClock() {
+  if (phoneRunTimer) { clearInterval(phoneRunTimer); phoneRunTimer = null; }
+}
 
 // Manual jog — idle-only (see applyTopControls, which enables/disables
 // #jog-controls and updates the readouts from the broadcast state).
@@ -4854,6 +4880,135 @@ function penChangeMessage(job) {
   return t("msg.awaiting_pen_change_to", { pen: nextPen });
 }
 
+// ───── Phone run view ────────────────────────────────────────────────────
+//
+// Below 720px a plot in progress gets its own screen: one job, one question,
+// one thumb. Not a reduction of the desktop card — it answers a different
+// question ("is this going well, and what do I do") rather than "where should
+// this land", so it is its own markup driven by the same serverState.
+//
+// Every control here maps to an endpoint that already exists. The primary is
+// the state's single next move, at 56px rather than 44 because it is pressed
+// with ink on paper and a pen in the other hand.
+const phoneRun = $("phone-run");
+
+const PHONE_RUN_STATUSES = ["plotting", "paused", "awaiting_pen_change", "failed", "completed"];
+
+function phoneSecondaryFor(status) {
+  // [label key, the existing button it clicks]. Reusing the real buttons means
+  // one implementation of every action, and anything that disables them
+  // disables these too.
+  if (status === "plotting") return [["controls.pause_pen_up", pausePenUpBtn], ["controls.cancel", cancelBtn]];
+  if (status === "awaiting_pen_change") return [["controls.cancel", cancelBtn]];
+  if (status === "paused") return [["controls.cancel", cancelBtn]];
+  return [];
+}
+
+function renderPhoneRun() {
+  if (!phoneRun) return;
+  const s = serverState;
+  const active = s.active_id ? s.queue.find((j) => j.job_id === s.active_id) : null;
+  const status = active ? active.status : "idle";
+  const show = !!active && PHONE_RUN_STATUSES.includes(status);
+  phoneRun.hidden = !show;
+  document.body.classList.toggle("phone-run-on", show);
+  if (!show) return;
+
+  const ctx = cardCtx.get(active.job_id);
+  const total = active.progress_total_seconds || active.estimated_total_seconds || 0;
+  const elapsed = active.run_elapsed_seconds || 0;
+  const live = status === "plotting" && active.plotting_started_at;
+  const secs = live
+    ? Math.max(0, Math.floor(elapsed + Date.now() / 1000 - active.plotting_started_at))
+    : Math.floor(elapsed);
+  const pct = total > 0 ? Math.min(100, (secs / total) * 100) : 0;
+
+  phoneRun.querySelector(".pr-clock").textContent =
+    total > 0 ? formatDuration(Math.max(0, Math.round(total - secs))) : "—";
+  phoneRun.querySelector(".pr-clock-sub").textContent = total > 0
+    ? t("phone.remaining_of", { total: formatDuration(Math.round(total)) })
+    : t(`status.${status}`);
+  phoneRun.querySelector(".progress-fill").style.width = `${pct}%`;
+  const stages = active.stages || [];
+  phoneRun.querySelector(".pr-stage").textContent = stages.length > 1
+    ? t("progress.stage", { n: Math.min(stages.length, (active.current_stage_index || 0) + 1),
+                            total: stages.length })
+    : (active.name || active.filename || "");
+  phoneRun.querySelector(".pr-pct").textContent = total > 0 ? `${Math.round(pct)}%` : "";
+
+  // The callout carries the one thing the state is waiting on.
+  const callout = phoneRun.querySelector(".pr-callout");
+  const label = phoneRun.querySelector(".pr-callout-label");
+  const title = phoneRun.querySelector(".pr-callout-title");
+  const body = phoneRun.querySelector(".pr-callout-body");
+  callout.className = "pr-callout";
+  if (status === "awaiting_pen_change") {
+    callout.classList.add("attn");
+    label.textContent = t("phone.waiting_for_you");
+    title.textContent = t("phone.load_next_pen");
+    body.textContent = penChangeMessage(active);
+    callout.hidden = false;
+  } else if (status === "failed") {
+    callout.classList.add("error");
+    label.textContent = t("status.failed");
+    title.textContent = jobErrorText(active) || t("status.failed");
+    body.textContent = "";
+    callout.hidden = false;
+  } else if (status === "completed") {
+    callout.classList.add("done");
+    label.textContent = t("status.completed");
+    title.textContent = active.name || active.filename || "";
+    body.textContent = "";
+    callout.hidden = false;
+  } else {
+    callout.hidden = true;
+  }
+
+  // Primary: the state's single next move, delegated to the real button so
+  // there is one implementation of each action.
+  const primaryFor = { plotting: pauseBtn, paused: resumeBtn,
+                       awaiting_pen_change: continueBtn }[status] || plotBtn;
+  const primary = phoneRun.querySelector(".pr-primary");
+  primary.textContent = primaryFor.textContent;
+  primary.disabled = primaryFor.disabled || primaryFor.hidden;
+  primary.onclick = () => primaryFor.click();
+
+  const sec = phoneRun.querySelector(".pr-secondary");
+  sec.replaceChildren();
+  for (const [key, btn] of phoneSecondaryFor(status)) {
+    if (!btn || btn.hidden) continue;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "neutral";
+    b.textContent = t(key);
+    b.disabled = btn.disabled;
+    b.onclick = () => btn.click();
+    sec.appendChild(b);
+  }
+
+  // Calibration sheets and the origin nudge are pen-change-pause only, which
+  // is also the only state in which their endpoints accept anything.
+  const atPause = status === "awaiting_pen_change";
+  phoneRun.querySelector(".pr-nudge").hidden = !atPause;
+  phoneRun.querySelector(".pr-readout-x").textContent = (s.origin_nudge_x_mm ?? 0).toFixed(1);
+  phoneRun.querySelector(".pr-readout-y").textContent = (s.origin_nudge_y_mm ?? 0).toFixed(1);
+  const cal = phoneRun.querySelector(".pr-calibration");
+  const rows = phoneRun.querySelector(".pr-calibration-rows");
+  const files = Array.from(calibrationFileRow.querySelectorAll("button[data-filename]"));
+  cal.hidden = !atPause || files.length === 0;
+  if (!cal.hidden) {
+    rows.replaceChildren();
+    for (const src of files) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "neutral";
+      b.textContent = src.textContent;
+      b.onclick = () => src.click();
+      rows.appendChild(b);
+    }
+  }
+}
+
 function applyTopControls() {
   const s = serverState;
   const active = s.active_id ? s.queue.find((j) => j.job_id === s.active_id) : null;
@@ -4896,6 +5051,8 @@ function applyTopControls() {
 
   // Fine origin nudge: only relevant at a pen-change pause.
   markDockPrimary();
+  renderPhoneRun();
+  if (status === "plotting") startPhoneRunClock(); else stopPhoneRunClock();
   originNudge.hidden = !(active && status === "awaiting_pen_change");
   nudgeXReadout.textContent = (s.origin_nudge_x_mm ?? 0).toFixed(1);
   nudgeYReadout.textContent = (s.origin_nudge_y_mm ?? 0).toFixed(1);

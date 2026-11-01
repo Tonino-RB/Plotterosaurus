@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "Die Nummer jeder Ebene im Ebenen-Bereich ist ihre vpype-Ebenen-ID – damit sprichst du eine Ebene an, z. B. color --layer 2 red oder --layer 2 bei jedem vpype-Befehl.",
   "apierror.regroup_failed": "Zeichnung konnte nicht neu gruppiert werden: {reason}",
   "layout.to_console": "Zur Konsolen-Ansicht wechseln",
-  "layout.to_stack": "Zur gestapelten Ansicht zurück"
+  "layout.to_stack": "Zur gestapelten Ansicht zurück",
+  "phone.remaining_of": "verbleibend von {total}",
+  "phone.waiting_for_you": "Wartet auf Sie",
+  "phone.load_next_pen": "Nächsten Stift einsetzen",
+  "phone.calibration_label": "Kalibrierung — ein Tipp",
+  "phone.placing_elsewhere": "Papier, Ränder und Transformation brauchen die Vorschau daneben — platzieren Sie auf einem größeren Bildschirm."
 }

@@ -1701,3 +1701,76 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 .svg-preview.dragging .paper-content { cursor: grabbing; }
 .svg-preview.dragging { user-select: none; }
 .job-card.readonly .svg-preview .paper-content { cursor: default; }
+
+/* ───── Phone run view ──────────────────────────────────────────────────────
+   Below 720px a plot in progress gets this instead of the editor. It answers
+   "is this going well, and what do I do" — a different question from "where
+   should this land" — so it replaces the page rather than sitting above it. */
+#phone-run { display: none; }
+
+@media (max-width: 720px) {
+  #phone-run[hidden] { display: none; }
+  body.phone-run-on #phone-run {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1rem 0.85rem 1.5rem;
+  }
+  /* The editor is still there, just not in the way: everything it would take
+     to place a drawing is the wrong thing to show while one is being drawn. */
+  body.phone-run-on #upload-section,
+  body.phone-run-on #queue-section,
+  body.phone-run-on #queue-controls,
+  body.phone-run-on .controls-bar { display: none; }
+
+  .pr-clock-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.4rem 0 0.2rem; }
+  .pr-clock {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 3.1rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .pr-clock-sub { font-size: 0.8rem; color: var(--text-faint); }
+
+  .pr-progress .progress-bar { height: 0.75rem; }
+  .pr-progress-meta { display: flex; justify-content: space-between; margin-top: 0.35rem;
+    font-size: 0.78rem; color: var(--text-faint);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  .pr-callout { display: flex; flex-direction: column; gap: 0.2rem;
+    padding: 0.8rem 0.85rem; border-radius: 8px;
+    background: var(--surface-alt); border: 1px solid var(--border); }
+  .pr-callout[hidden] { display: none; }
+  .pr-callout.attn { background: var(--state-attn-bg); border-color: var(--state-attn-fg); }
+  .pr-callout.error { background: var(--state-error-bg); border-color: var(--state-error-fg); }
+  .pr-callout.done { background: var(--state-done-bg); border-color: var(--state-done-fg); }
+  .pr-callout-label { font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; opacity: 0.85; }
+  .pr-callout-title { font-size: 1rem; font-weight: 600; line-height: 1.25; }
+  .pr-callout-body { font-size: 0.85rem; line-height: 1.35; opacity: 0.9; }
+  .pr-callout-body:empty { display: none; }
+
+  /* 56px, not 44: pressed with ink on paper and a pen in the other hand. */
+  .pr-primary { min-height: 3.5rem; font-size: 1.15rem; font-weight: 600; width: 100%; }
+  .pr-secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .pr-secondary:empty { display: none; }
+  .pr-secondary button { min-height: 2.75rem; width: 100%; font-size: 0.9rem; }
+
+  .pr-section-label { font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--text-faint); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .pr-calibration, .pr-nudge { display: flex; flex-direction: column; gap: 0.5rem;
+    border-top: 1px solid var(--border); padding-top: 0.8rem; }
+  .pr-calibration[hidden], .pr-nudge[hidden] { display: none; }
+  .pr-calibration-rows { display: flex; flex-direction: column; gap: 0.5rem; }
+  .pr-calibration-rows button { min-height: 2.75rem; width: 100%; }
+
+  .pr-nudge-grid { display: grid; grid-template-columns: 1.1rem 1fr 3rem 1fr; gap: 0.45rem;
+    align-items: center; }
+  .pr-axis { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem; color: var(--text-faint); }
+  .pr-nudge-btn { min-height: 2.75rem; font-size: 1.1rem; }
+  .pr-readout { text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  .pr-foot { font-size: 0.78rem; line-height: 1.4; margin: 0.3rem 0 0; }
+}

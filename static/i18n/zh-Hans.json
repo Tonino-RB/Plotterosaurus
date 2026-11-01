@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "图层面板中每个图层的编号就是它的 vpype 图层 ID——用它来指定图层，例如 color --layer 2 red，或在任意 vpype 命令中使用 --layer 2。",
   "apierror.regroup_failed": "无法重新分组此图形：{reason}",
   "layout.to_console": "切换到控制台布局",
-  "layout.to_stack": "返回堆叠布局"
+  "layout.to_stack": "返回堆叠布局",
+  "phone.remaining_of": "剩余（共 {total}）",
+  "phone.waiting_for_you": "等你处理",
+  "phone.load_next_pen": "装上下一支笔",
+  "phone.calibration_label": "校准 — 一次点击",
+  "phone.placing_elsewhere": "纸张、边距和变换需要预览在旁 — 请在更大的屏幕上定位。"
 }

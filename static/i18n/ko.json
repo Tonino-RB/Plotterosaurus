@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "레이어 패널의 각 레이어 번호가 vpype 레이어 ID입니다. 이 값으로 레이어를 지정합니다. 예: color --layer 2 red, 또는 모든 vpype 명령에서 --layer 2.",
   "apierror.regroup_failed": "이 그림을 다시 그룹화할 수 없습니다: {reason}",
   "layout.to_console": "콘솔 레이아웃으로 전환",
-  "layout.to_stack": "기본 레이아웃으로 복귀"
+  "layout.to_stack": "기본 레이아웃으로 복귀",
+  "phone.remaining_of": "전체 {total} 중 남음",
+  "phone.waiting_for_you": "기다리는 중",
+  "phone.load_next_pen": "다음 펜 장착",
+  "phone.calibration_label": "캘리브레이션 — 한 번의 탭",
+  "phone.placing_elsewhere": "용지·여백·변환은 미리보기가 옆에 있어야 합니다. 큰 화면에서 배치하세요."
 }

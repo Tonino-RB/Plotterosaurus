@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "Le numéro de chaque calque dans le panneau Calques est son identifiant de calque vpype — utilisez-le pour cibler un calque, par ex. color --layer 2 red, ou --layer 2 sur n'importe quelle commande vpype.",
   "apierror.regroup_failed": "Impossible de regrouper ce dessin : {reason}",
   "layout.to_console": "Passer à la disposition console",
-  "layout.to_stack": "Revenir à la disposition empilée"
+  "layout.to_stack": "Revenir à la disposition empilée",
+  "phone.remaining_of": "restant sur {total}",
+  "phone.waiting_for_you": "En attente de vous",
+  "phone.load_next_pen": "Installez le stylo suivant",
+  "phone.calibration_label": "Calibrage — en un geste",
+  "phone.placing_elsewhere": "Papier, marges et transformation ont besoin de l’aperçu à côté — placez un dessin sur un plus grand écran."
 }

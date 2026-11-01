@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "O número de cada camada no painel Camadas é o seu ID de camada do vpype — use-o para selecionar uma camada, por ex. color --layer 2 red, ou --layer 2 em qualquer comando do vpype.",
   "apierror.regroup_failed": "Não foi possível reagrupar este desenho: {reason}",
   "layout.to_console": "Mudar para a vista de consola",
-  "layout.to_stack": "Voltar à vista empilhada"
+  "layout.to_stack": "Voltar à vista empilhada",
+  "phone.remaining_of": "restante de {total}",
+  "phone.waiting_for_you": "À sua espera",
+  "phone.load_next_pen": "Coloque a caneta seguinte",
+  "phone.calibration_label": "Calibração — um toque",
+  "phone.placing_elsewhere": "Papel, margens e transformação precisam da pré-visualização ao lado — coloque o desenho num ecrã maior."
 }

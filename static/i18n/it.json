@@ -601,5 +601,10 @@
   "optimize.expert_layer_id_hint": "Il numero di ogni livello nel pannello Livelli è il suo ID livello di vpype: usalo per selezionare un livello, ad es. color --layer 2 red, o --layer 2 in qualsiasi comando vpype.",
   "apierror.regroup_failed": "Impossibile raggruppare di nuovo il disegno: {reason}",
   "layout.to_console": "Passa alla vista console",
-  "layout.to_stack": "Torna alla vista impilata"
+  "layout.to_stack": "Torna alla vista impilata",
+  "phone.remaining_of": "rimanenti su {total}",
+  "phone.waiting_for_you": "In attesa di te",
+  "phone.load_next_pen": "Inserisci la penna successiva",
+  "phone.calibration_label": "Calibrazione — un tocco",
+  "phone.placing_elsewhere": "Carta, margini e trasformazione hanno bisogno dell’anteprima accanto — posiziona il disegno su uno schermo più grande."
 }
