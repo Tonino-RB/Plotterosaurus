@@ -98,6 +98,42 @@ const layoutBtn = $("layout-btn");
 const consoleBed = $("console-bed");
 const consoleInspector = $("console-inspector");
 let consoleFocusId = null;
+const consoleDock = $("console-dock");
+
+// Where the dock's occupants live in the stacked layout. Captured once, before
+// anything moves, so switching back puts them exactly where they were rather
+// than somewhere that merely looks right.
+const dockHomes = [".controls-bar", "#queue-controls"].map((sel) => {
+  const node = document.querySelector(sel);
+  return node && { node, parent: node.parentElement, next: node.nextSibling };
+}).filter(Boolean);
+
+function syncDock(consoleOn) {
+  for (const home of dockHomes) {
+    if (consoleOn) consoleDock.appendChild(home.node);
+    else home.parent.insertBefore(home.node, home.next);
+  }
+  consoleDock.hidden = !consoleOn;
+}
+
+// Direction A's dock has exactly one primary: the state's single next move,
+// never two. applyTopControls already decides which buttons a status shows,
+// so this only names which of them you came to press. It changes no
+// visibility, and outside console mode it changes nothing visible at all.
+function markDockPrimary() {
+  const active = serverState.active_id
+    ? serverState.queue.find((j) => j.job_id === serverState.active_id)
+    : null;
+  const status = active ? active.status : "idle";
+  const primary = status === "plotting" ? pauseBtn
+    : status === "paused" ? resumeBtn
+    : status === "awaiting_pen_change" ? continueBtn
+    : !active ? plotBtn
+    : null;
+  for (const btn of [plotBtn, pauseBtn, resumeBtn, continueBtn]) {
+    btn.classList.toggle("dock-primary", btn === primary && !btn.hidden);
+  }
+}
 
 function currentLayout() {
   try {
@@ -109,6 +145,7 @@ function currentLayout() {
 function renderLayout(mode) {
   document.body.classList.toggle("console-mode", mode === "console");
   const consoleOn = mode === "console";
+  syncDock(consoleOn);
   const icon = layoutBtn.querySelector(consoleOn ? ".layout-icon-stack" : ".layout-icon-console");
   const other = layoutBtn.querySelector(consoleOn ? ".layout-icon-console" : ".layout-icon-stack");
   if (icon) icon.hidden = false;
@@ -4772,6 +4809,7 @@ function applyTopControls() {
   }
 
   // Fine origin nudge: only relevant at a pen-change pause.
+  markDockPrimary();
   originNudge.hidden = !(active && status === "awaiting_pen_change");
   nudgeXReadout.textContent = (s.origin_nudge_x_mm ?? 0).toFixed(1);
   nudgeYReadout.textContent = (s.origin_nudge_y_mm ?? 0).toFixed(1);

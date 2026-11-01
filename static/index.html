@@ -1766,6 +1766,12 @@
     </article>
   </template>
 
+  <!-- The dock. Empty in the markup: in console mode syncConsole moves the
+       run controls and the machine controls in here, so both are one bar at
+       the bottom instead of one at the top of the page and one at the
+       bottom. Same node-move rule as the bed and inspector zones. -->
+  <div id="console-dock"></div>
+
   <script src="/static/i18n.js?v=__ASSET_VERSION__"></script>
   <script src="/static/svg-colors.js?v=__ASSET_VERSION__"></script>
   <script>
