@@ -599,5 +599,7 @@
   "a11y.toggle_layer": "Includi {name} nel tracciato",
   "layer_mode.switch_confirm": "Cambiare la modalità livelli? Questa modalità mantiene il proprio elenco di livelli: nomi, ordine, colori e spessori attuali restano salvati e tornano quando passi di nuovo a questa modalità.",
   "optimize.expert_layer_id_hint": "Il numero di ogni livello nel pannello Livelli è il suo ID livello di vpype: usalo per selezionare un livello, ad es. color --layer 2 red, o --layer 2 in qualsiasi comando vpype.",
-  "apierror.regroup_failed": "Impossibile raggruppare di nuovo il disegno: {reason}"
+  "apierror.regroup_failed": "Impossibile raggruppare di nuovo il disegno: {reason}",
+  "layout.to_console": "Passa alla vista console",
+  "layout.to_stack": "Torna alla vista impilata"
 }

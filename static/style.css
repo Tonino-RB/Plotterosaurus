@@ -1608,3 +1608,65 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
    by the readonly treatment the rest of .col-form gets. syncParamEditability
    owns its state instead — see applyActiveJobLock. */
 .job-card.readonly .col-form [data-section="parameters"] { opacity: 1; }
+
+/* ───── Console layout ──────────────────────────────────────────────────────
+   A different shell for the same DOM. One job is the focus and app.js moves
+   its own .col-preview and .col-form into #console-bed and #console-inspector;
+   everything else keeps its place and this grid puts it in the rail.
+
+   Off by default: body.console-mode is what turns it on, so the stacked
+   layout above is untouched and the two can be compared on the same install. */
+#console-bed, #console-inspector { display: none; }
+
+@media (min-width: 1024px) {
+  body.console-mode main {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr) 360px;
+    grid-template-areas: "rail bed inspector";
+    gap: 1rem;
+    max-width: none;
+    align-items: start;
+    padding: 1rem 1rem 5.5rem;
+    min-height: calc(100vh - 4rem);
+  }
+  body.console-mode #console-bed { display: block; grid-area: bed; position: sticky; top: 1rem; }
+  body.console-mode #console-inspector { display: block; grid-area: inspector; }
+  body.console-mode #upload-section { grid-area: rail; }
+  body.console-mode #queue-section { grid-area: rail; margin-top: 0; }
+
+  /* The rail stacks the library over the queue; both scroll with the page. */
+  body.console-mode main > #upload-section { align-self: start; }
+  body.console-mode .upload-columns { grid-template-columns: 1fr; }
+  body.console-mode #queue-section { align-self: start; margin-top: 23rem; }
+
+  /* The bed is the point of this layout, so it gets the height. */
+  body.console-mode #console-bed .svg-preview { height: min(70vh, 760px); }
+  body.console-mode #console-bed .preview-frame { width: 100%; }
+
+  /* The focused job's card keeps only its header in the queue, since its two
+     columns are now across the page. */
+  body.console-mode .job-card.active .job-body,
+  body.console-mode .job-card .columns:empty { display: none; }
+
+  /* The dock: the controls bar pinned to the bottom, full width, over the
+     grid. It already holds jog, pen and motors; #queue-controls stays sticky
+     at the top of the inspector column with the run controls. */
+  body.console-mode .controls-bar {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 60;
+    margin: 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+    background: var(--surface);
+    padding: 0.5rem 1rem;
+    box-shadow: 0 -2px 12px rgba(0,0,0,0.10);
+  }
+  body.console-mode #queue-controls { grid-area: inspector; position: sticky; top: 1rem; }
+}
+
+/* Below 1024px the console has nowhere to put three zones, so it falls back
+   to the stacked layout rather than inventing a cramped third arrangement. */
+@media (max-width: 1023px) {
+  body.console-mode main { display: block; }
+}

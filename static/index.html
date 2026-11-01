@@ -72,6 +72,16 @@
           <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
         </svg>
       </button>
+      <button id="layout-btn" class="icon-btn" title="Layout" aria-label="Layout">
+        <svg class="layout-icon-console" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+          <path d="M8 4v16M16 4v16"></path>
+        </svg>
+        <svg class="layout-icon-stack" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+          <rect x="3" y="3" width="18" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="18" height="7" rx="1.5"></rect>
+        </svg>
+      </button>
       <button id="camera-settings-btn" class="icon-btn" title="Camera" aria-label="Camera settings" data-i18n-title="a11y.camera_settings" data-i18n-aria-label="a11y.camera_settings" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
@@ -1183,6 +1193,13 @@
       <input type="file" id="file-input" accept=".svg,image/svg+xml" multiple class="visually-hidden" />
       <div id="upload-error" class="error" hidden></div>
     </section>
+
+    <!-- Console zones. Deliberately empty: syncConsole() moves the focused
+         job's existing .col-preview and .col-form in here rather than
+         rendering copies, so every node keeps its identity, its listeners and
+         whatever the user had typed into it. -->
+    <div id="console-bed" aria-live="off"></div>
+    <div id="console-inspector"></div>
 
     <section id="queue-controls" hidden>
       <div class="actions">

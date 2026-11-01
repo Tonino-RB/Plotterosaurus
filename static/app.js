@@ -83,6 +83,93 @@ themeBtn.addEventListener("click", () => {
 // app.js is injected after I18N.init() resolves, so t() is ready here.
 renderTheme(currentTheme());
 
+// ───── Console layout ────────────────────────────────────────────────────
+//
+// The console is a different shell for the same DOM, not a second UI. One job
+// is the focus — the active one, or the next ready one when nothing runs — and
+// its own .col-preview and .col-form are *moved* into the bed and inspector
+// zones. Moving a node keeps its identity, so every listener attached in
+// buildCard, every collapse state and anything half-typed survives the switch;
+// rendering a copy would lose all three.
+//
+// Everything else (the queue, the library, the drop zone) stays where it is
+// and the grid puts it in the rail.
+const layoutBtn = $("layout-btn");
+const consoleBed = $("console-bed");
+const consoleInspector = $("console-inspector");
+let consoleFocusId = null;
+
+function currentLayout() {
+  try {
+    if (localStorage.getItem("layout") === "console") return "console";
+  } catch (e) { /* blocked storage reads as the stacked layout */ }
+  return "stack";
+}
+
+function renderLayout(mode) {
+  document.body.classList.toggle("console-mode", mode === "console");
+  const consoleOn = mode === "console";
+  const icon = layoutBtn.querySelector(consoleOn ? ".layout-icon-stack" : ".layout-icon-console");
+  const other = layoutBtn.querySelector(consoleOn ? ".layout-icon-console" : ".layout-icon-stack");
+  if (icon) icon.hidden = false;
+  if (other) other.hidden = true;
+  const label = t(consoleOn ? "layout.to_stack" : "layout.to_console");
+  layoutBtn.title = label;
+  layoutBtn.setAttribute("aria-label", label);
+  syncConsole();
+}
+
+function applyLayout(mode) {
+  try {
+    if (mode === "console") localStorage.setItem("layout", "console");
+    else localStorage.removeItem("layout");
+  } catch (e) { /* the choice just won't survive a reload */ }
+  renderLayout(mode);
+}
+
+// Put a card's two columns back where they came from. .columns only ever holds
+// these two, in this order, so re-appending in order restores it exactly.
+function releaseConsoleCard(card) {
+  if (!card) return;
+  const columns = card.querySelector(".columns");
+  const preview = card.querySelector(".col-preview") || consoleBed.firstElementChild;
+  const form = card.querySelector(".col-form") || consoleInspector.firstElementChild;
+  if (!columns) return;
+  if (preview) columns.appendChild(preview);
+  if (form) columns.appendChild(form);
+}
+
+function syncConsole() {
+  if (!document.body.classList.contains("console-mode")) {
+    if (consoleFocusId) {
+      releaseConsoleCard(cardEls.get(consoleFocusId));
+      consoleFocusId = null;
+    }
+    return;
+  }
+  // The focus: whatever is running, else the job Plot would start — the same
+  // one next_ready_job picks, so the bed shows what the button would do.
+  const focus = serverState.active_id
+    || (serverState.queue.find((j) => j.status === "ready") || {}).job_id
+    || null;
+  if (focus === consoleFocusId && consoleBed.firstElementChild) return;
+  if (consoleFocusId && consoleFocusId !== focus) {
+    releaseConsoleCard(cardEls.get(consoleFocusId));
+  }
+  consoleFocusId = focus;
+  const card = focus ? cardEls.get(focus) : null;
+  if (!card) return;
+  const preview = card.querySelector(".col-preview");
+  const form = card.querySelector(".col-form");
+  if (preview) consoleBed.appendChild(preview);
+  if (form) consoleInspector.appendChild(form);
+}
+
+layoutBtn.addEventListener("click", () => {
+  applyLayout(currentLayout() === "console" ? "stack" : "console");
+});
+renderLayout(currentLayout());
+
 const cameraResumeBtn = $("camera-resume-btn");
 const cameraStopBtn = $("camera-stop-btn");
 const cameraRecordingIndicator = $("camera-recording-indicator");
@@ -1494,6 +1581,13 @@ function renderQueue() {
   // Remove cards for jobs that no longer exist
   for (const id of Array.from(cardEls.keys())) {
     if (!ids.has(id)) {
+      // Its columns may be living in the console zones rather than in the
+      // card; take them with it, or they outlive the job they describe.
+      if (id === consoleFocusId) {
+        consoleBed.replaceChildren();
+        consoleInspector.replaceChildren();
+        consoleFocusId = null;
+      }
       cardEls.get(id).remove();
       cardEls.delete(id);
       cardCtx.delete(id);
@@ -1514,6 +1608,7 @@ function renderQueue() {
   }
   queueEmpty.hidden = serverState.queue.length > 0;
   queueControls.hidden = serverState.queue.length === 0;
+  syncConsole();
 }
 
 function createCardForJob(job) {
@@ -6790,6 +6885,7 @@ I18N.onLanguageChange(() => {
   if (updateStatus) renderUpdateStatus(updateStatus);
   renderSkewClearance();
   renderTheme(currentTheme());
+  renderLayout(currentLayout());
   // applyStatic() just reset the rate-field labels and the mode-aware legends.
   decorateRateLabels();
   applyRateLegendMode();
