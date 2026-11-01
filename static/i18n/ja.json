@@ -553,7 +553,6 @@
   "library.clear_selection": "選択解除",
   "library.lock_title": "この図面をロックして削除されないようにします",
   "library.unlock_title": "この図面のロックを解除して削除できるようにします",
-  "library.locked": "ロック中",
   "library.locked_title": "ロック中 — 整理と削除の対象になりません",
   "library.delete_locked_title": "ロック中 — 削除するには先にロックを解除してください",
   "library.selected": "{count} 件選択 · {size}",

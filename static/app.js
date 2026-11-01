@@ -646,16 +646,17 @@ function renderLibrary() {
     if (e.variant === "optimized") {
       badges.push(`<span class="library-badge" title="${escapeHtml(t("library.optimized_title"))}">${escapeHtml(t("library.optimized"))}</span>`);
     }
-    if (e.locked) {
-      badges.push(`<span class="library-badge locked" title="${escapeHtml(t("library.locked_title"))}">${escapeHtml(t("library.locked"))}</span>`);
-    }
     if (e.in_use) {
       badges.push(`<span class="library-badge in-use" title="${escapeHtml(t("library.in_use_title"))}">${escapeHtml(t("library.in_use"))}</span>`);
     }
-    // The lock lives on the drawing, so it is offered on the source row only —
-    // the optimized row shows the badge it inherits but has no toggle of its
-    // own, which would otherwise read as two independent locks.
-    const lockBtn = e.variant === "optimized" ? "" : `
+    // The icon is the only thing that states the lock — there is no text badge.
+    // The lock lives on the drawing, so the toggle is offered on the source row
+    // only; an optimized row inherits the state and shows it as a disabled icon
+    // rather than a second toggle that would read as an independent lock.
+    const lockBtn = e.variant === "optimized"
+      ? (e.locked ? `
+        <button type="button" class="icon-btn library-lock on" disabled title="${escapeHtml(t("library.locked_title"))}">🔒</button>` : "")
+      : `
         <button type="button" class="icon-btn library-lock${e.locked ? " on" : ""}" title="${escapeHtml(t(e.locked ? "library.unlock_title" : "library.lock_title"))}">${e.locked ? "🔒" : "🔓"}</button>`;
     const delTitle = e.locked ? t("library.delete_locked_title") : t("library.delete_title");
     li.innerHTML = `

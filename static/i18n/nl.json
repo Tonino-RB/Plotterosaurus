@@ -553,7 +553,6 @@
   "library.clear_selection": "Wissen",
   "library.lock_title": "Vergrendel deze tekening zodat niets hem verwijdert",
   "library.unlock_title": "Ontgrendel deze tekening zodat hij verwijderd kan worden",
-  "library.locked": "Vergrendeld",
   "library.locked_title": "Vergrendeld — Opruimen en Verwijderen laten hem staan",
   "library.delete_locked_title": "Vergrendeld — ontgrendel hem eerst om te verwijderen",
   "library.selected": "{count} geselecteerd · {size}",

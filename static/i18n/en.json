@@ -553,7 +553,6 @@
   "library.clear_selection": "Clear",
   "library.lock_title": "Lock this drawing so nothing deletes it",
   "library.unlock_title": "Unlock this drawing so it can be deleted",
-  "library.locked": "Locked",
   "library.locked_title": "Locked — Clean up and Delete leave it alone",
   "library.delete_locked_title": "Locked — unlock it first to delete it",
   "library.selected": "{count} selected · {size}",

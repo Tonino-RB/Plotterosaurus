@@ -1312,9 +1312,13 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   color: var(--text);
 }
 .library-badge.in-use { background: var(--surface-alt); color: var(--text-soft); }
-.library-badge.locked { background: var(--border); color: var(--text); }
 .library-check { flex: none; margin: 0; cursor: pointer; }
 .library-actions .library-lock { font-size: 0.85rem; }
+/* An optimized row inherits its drawing's lock and shows it as an indicator
+   rather than a toggle: full strength, because it states a fact, instead of
+   the 0.3 opacity .icon-btn:disabled uses for "you cannot do this". */
+.library-actions .library-lock:disabled,
+.library-actions .library-lock:disabled:hover { opacity: 1; cursor: default; }
 /* Bulk-action bar, shown only while rows are ticked. Pinned under the list
    inside the panel's fixed height, so it eats scroll room rather than growing
    the column and shifting the drop zone next to it. */

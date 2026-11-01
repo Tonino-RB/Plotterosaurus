@@ -553,7 +553,6 @@
   "library.clear_selection": "Limpiar",
   "library.lock_title": "Bloquear este dibujo para que nada lo borre",
   "library.unlock_title": "Desbloquear este dibujo para poder borrarlo",
-  "library.locked": "Bloqueado",
   "library.locked_title": "Bloqueado: Limpiar y Borrar no lo tocan",
   "library.delete_locked_title": "Bloqueado: desbloquéalo primero para borrarlo",
   "library.selected": "{count} seleccionados · {size}",

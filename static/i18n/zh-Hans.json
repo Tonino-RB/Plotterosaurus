@@ -553,7 +553,6 @@
   "library.clear_selection": "清除选择",
   "library.lock_title": "锁定此图纸，使其不会被删除",
   "library.unlock_title": "解锁此图纸，使其可以被删除",
-  "library.locked": "已锁定",
   "library.locked_title": "已锁定 — 清理和删除都不会动它",
   "library.delete_locked_title": "已锁定 — 请先解锁再删除",
   "library.selected": "已选 {count} 项 · {size}",

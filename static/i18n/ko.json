@@ -553,7 +553,6 @@
   "library.clear_selection": "선택 해제",
   "library.lock_title": "이 도면을 잠가 삭제되지 않게 합니다",
   "library.unlock_title": "이 도면의 잠금을 해제해 삭제할 수 있게 합니다",
-  "library.locked": "잠김",
   "library.locked_title": "잠김 — 정리와 삭제가 건드리지 않습니다",
   "library.delete_locked_title": "잠김 — 삭제하려면 먼저 잠금을 해제하세요",
   "library.selected": "{count}개 선택 · {size}",

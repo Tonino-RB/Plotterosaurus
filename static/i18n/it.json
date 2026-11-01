@@ -553,7 +553,6 @@
   "library.clear_selection": "Azzera",
   "library.lock_title": "Blocca questo disegno così niente lo elimina",
   "library.unlock_title": "Sblocca questo disegno per poterlo eliminare",
-  "library.locked": "Bloccato",
   "library.locked_title": "Bloccato: Pulisci ed Elimina non lo toccano",
   "library.delete_locked_title": "Bloccato: sbloccalo prima di eliminarlo",
   "library.selected": "{count} selezionati · {size}",

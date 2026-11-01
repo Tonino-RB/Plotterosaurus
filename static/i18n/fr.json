@@ -553,7 +553,6 @@
   "library.clear_selection": "Effacer",
   "library.lock_title": "Verrouiller ce dessin pour que rien ne le supprime",
   "library.unlock_title": "Déverrouiller ce dessin pour pouvoir le supprimer",
-  "library.locked": "Verrouillé",
   "library.locked_title": "Verrouillé — Nettoyer et Supprimer n'y touchent pas",
   "library.delete_locked_title": "Verrouillé — déverrouillez-le d'abord pour le supprimer",
   "library.selected": "{count} sélectionnés · {size}",

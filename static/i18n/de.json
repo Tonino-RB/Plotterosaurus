@@ -553,7 +553,6 @@
   "library.clear_selection": "Aufheben",
   "library.lock_title": "Diese Zeichnung sperren, damit sie nicht gelöscht wird",
   "library.unlock_title": "Diese Zeichnung entsperren, damit sie gelöscht werden kann",
-  "library.locked": "Gesperrt",
   "library.locked_title": "Gesperrt – Aufräumen und Löschen lassen sie unberührt",
   "library.delete_locked_title": "Gesperrt – zum Löschen zuerst entsperren",
   "library.selected": "{count} ausgewählt · {size}",
