@@ -489,6 +489,11 @@ def move_job(job_id: str, new_index: int) -> bool:
     return True
 
 
+def move_job_to_end(job_id: str) -> bool:
+    """Send a job to the bottom of the queue, leaving the others' order alone."""
+    return move_job(job_id, len(_queue) - 1)
+
+
 def set_active(job_id: str | None) -> None:
     global _active_id, _last_active_id, _draw_trace_fp, _draw_trace_job_id
     global _draw_trace_bytes

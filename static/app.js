@@ -1586,6 +1586,10 @@ function createCardForJob(job) {
     b.addEventListener("click", (e) => e.stopPropagation())
   );
   card.querySelector(".job-delete").addEventListener("click", () => deleteJob(job.job_id));
+  card.querySelector(".job-move-top").addEventListener("click", () => moveJobTo(job.job_id, 0));
+  card.querySelector(".job-move-bottom").addEventListener("click", () =>
+    moveJobTo(job.job_id, serverState.queue.length - 1)
+  );
   card.querySelector(".job-move-up").addEventListener("click", () => moveJob(job.job_id, -1));
   card.querySelector(".job-move-down").addEventListener("click", () => moveJob(job.job_id, +1));
   card.querySelector(".job-requeue").addEventListener("click", () => requeueJob(job.job_id));
@@ -4110,7 +4114,13 @@ async function exportJob(card, id) {
 async function moveJob(id, delta) {
   const idx = serverState.queue.findIndex((j) => j.job_id === id);
   if (idx < 0) return;
-  const newIndex = Math.max(0, Math.min(serverState.queue.length - 1, idx + delta));
+  await moveJobTo(id, idx + delta);
+}
+
+async function moveJobTo(id, index) {
+  const idx = serverState.queue.findIndex((j) => j.job_id === id);
+  if (idx < 0) return;
+  const newIndex = Math.max(0, Math.min(serverState.queue.length - 1, index));
   if (newIndex === idx) return;
   await fetch(`/jobs/${id}/move`, {
     method: "POST",

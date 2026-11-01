@@ -2507,6 +2507,9 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
         i = job["current_stage_index"]
         if i >= len(job["stages"]):
             state.update_job(job_id, status="completed", resume_path=None)
+            # A finished job sinks to the bottom of the pile, so the queue's
+            # top is always the next thing to plot.
+            state.move_job_to_end(job_id)
             return
 
         stage = job["stages"][i]
@@ -2726,9 +2729,14 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
             continue
         # No more stages
         state.update_job(job_id, status="completed", resume_path=None)
+        delete_after = job.get("delete_on_complete", False)
+        if not delete_after:
+            # A finished job sinks to the bottom of the pile — skipped when
+            # it is about to be deleted anyway.
+            state.move_job_to_end(job_id)
         if config.WEBHOOK_ON_JOB_COMPLETE:
             notify.fire("job_complete", job)
-        if job.get("delete_on_complete", False):
+        if delete_after:
             from .main import delete_svg_files
             svg_id = job.get("svg_id")
             state.remove_job(job_id)
