@@ -1910,6 +1910,8 @@ function createCardForJob(job) {
   // group is on screen, so nothing below this knows it moved. The last tab a
   // card showed is remembered per job, because switching tab to check the
   // paper size and losing your place in Prepare is worse than no tabs at all.
+  enableBedDrag(card);
+
   const cardTabs = card.querySelector(".card-tabs");
   if (cardTabs) {
     cardTabs.querySelectorAll("button").forEach((btn) => {
@@ -2827,6 +2829,90 @@ function resetTransform(card) {
 // The sheet, not the margin box: margins say where the artwork is allowed to
 // start, and an asymmetric pair would otherwise pull a "centred" drawing off
 // the middle of the paper.
+// Drag the artwork on the bed to place it.
+//
+// This adds no placement maths. The engine guarantees the footprint's
+// top-left corner sits at (margin + offset) and moves for no other reason,
+// whatever the scale, rotation or mirror — asserted in
+// tests/test_placement_engine.py, and the same guarantee centerOnPage leans
+// on. So a drag is a translation in millimetres written into the very fields
+// centerOnPage writes, through the same dispatchValueChange. Nothing here
+// decides where ink lands; app/placement.py still does.
+//
+// Offset is also the one pair of axes effectivePlacement may extrapolate
+// along, which is why translation is a gesture and rotation stays a field:
+// the preview can follow a drag between round-trips without inventing an
+// answer the server would disagree with.
+//
+// input per frame redraws the preview against uncommitted values; change
+// fires once on release, so a drag costs one PATCH rather than one per pixel.
+function enableBedDrag(card) {
+  const previewEl = card.querySelector(".svg-preview");
+  if (!previewEl) return;
+  let drag = null;
+
+  previewEl.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    const content = ev.target.closest(".paper-content");
+    if (!content) return;                      // the sheet and the bed are not handles
+    const job = serverState.queue.find((x) => x.job_id === card.dataset.id);
+    if (!job) return;
+    // Placement is fixed once ink is down — the same rule the fields follow.
+    const ox = card.querySelector(".transform-offset-x");
+    const oy = card.querySelector(".transform-offset-y");
+    if (!ox || !oy || ox.disabled || oy.disabled) return;
+    const bed = previewEl.querySelector(".bed");
+    const { bedW } = previewBedFrame(job);
+    const rect = bed?.getBoundingClientRect();
+    if (!rect || !rect.width || !(bedW > 0)) return;
+
+    drag = {
+      pxPerMm: rect.width / bedW,
+      x0: ev.clientX, y0: ev.clientY,
+      ox, oy,
+      startX: parseFloat(ox.value) || 0,
+      startY: parseFloat(oy.value) || 0,
+      moved: false,
+    };
+    previewEl.setPointerCapture(ev.pointerId);
+    previewEl.classList.add("dragging");
+    ev.preventDefault();
+  });
+
+  previewEl.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const dx = (ev.clientX - drag.x0) / drag.pxPerMm;
+    const dy = (ev.clientY - drag.y0) / drag.pxPerMm;
+    if (!drag.moved && Math.abs(ev.clientX - drag.x0) < 3
+        && Math.abs(ev.clientY - drag.y0) < 3) return;   // a click is not a drag
+    drag.moved = true;
+    const round2 = (v) => Math.round(v * 100) / 100;
+    drag.ox.value = round2(drag.startX + dx);
+    drag.oy.value = round2(drag.startY + dy);
+    drag.ox.dispatchEvent(new Event("input", { bubbles: true }));
+    drag.oy.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  const end = (ev) => {
+    if (!drag) return;
+    const moved = drag.moved;
+    const { ox, oy } = drag;
+    drag = null;
+    previewEl.classList.remove("dragging");
+    if (previewEl.hasPointerCapture?.(ev.pointerId)) {
+      previewEl.releasePointerCapture(ev.pointerId);
+    }
+    // One commit for the whole gesture. A drag that never moved commits
+    // nothing, so a stray click on the artwork is not an edit.
+    if (moved) {
+      ox.dispatchEvent(new Event("change", { bubbles: true }));
+      oy.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  };
+  previewEl.addEventListener("pointerup", end);
+  previewEl.addEventListener("pointercancel", end);
+}
+
 function centerOnPage(card) {
   const job = serverState.queue.find((x) => x.job_id === card.dataset.id);
   if (!job) return;

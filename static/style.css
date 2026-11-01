@@ -1693,3 +1693,11 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 @media (max-width: 1023px) {
   body.console-mode main { display: block; }
 }
+
+/* The artwork is a handle. Only .paper-content — the sheet and the bed are
+   not draggable, because paper size is a setting and dragging paper would
+   imply the bed moves. */
+.svg-preview .paper-content { cursor: grab; }
+.svg-preview.dragging .paper-content { cursor: grabbing; }
+.svg-preview.dragging { user-select: none; }
+.job-card.readonly .svg-preview .paper-content { cursor: default; }
