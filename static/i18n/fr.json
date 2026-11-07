@@ -607,5 +607,10 @@
   "phone.waiting_for_you": "En attente de vous",
   "phone.load_next_pen": "Installez le stylo suivant",
   "phone.calibration_label": "Calibrage — en un geste",
-  "phone.placing_elsewhere": "Papier, marges et transformation ont besoin de l’aperçu à côté — placez un dessin sur un plus grand écran."
+  "phone.placing_elsewhere": "Papier, marges et transformation ont besoin de l’aperçu à côté — placez un dessin sur un plus grand écran.",
+  "phone.live_adjust": "Réglage en direct",
+  "phone.live_note": "S’applique au calque en cours. Deux réglages sont marqués « calque suivant ».",
+  "preview.zoom_in": "Zoom avant",
+  "preview.zoom_out": "Zoom arrière",
+  "preview.zoom_fit": "Ajuster à la fenêtre"
 }

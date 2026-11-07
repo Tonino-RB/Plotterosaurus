@@ -607,5 +607,10 @@
   "phone.waiting_for_you": "Wartet auf Sie",
   "phone.load_next_pen": "Nächsten Stift einsetzen",
   "phone.calibration_label": "Kalibrierung — ein Tipp",
-  "phone.placing_elsewhere": "Papier, Ränder und Transformation brauchen die Vorschau daneben — platzieren Sie auf einem größeren Bildschirm."
+  "phone.placing_elsewhere": "Papier, Ränder und Transformation brauchen die Vorschau daneben — platzieren Sie auf einem größeren Bildschirm.",
+  "phone.live_adjust": "Live-Anpassung",
+  "phone.live_note": "Gilt für die Ebene, die gerade gezeichnet wird. Zwei Regler sind mit „nächste Ebene“ markiert.",
+  "preview.zoom_in": "Vergrößern",
+  "preview.zoom_out": "Verkleinern",
+  "preview.zoom_fit": "An Fenster anpassen"
 }

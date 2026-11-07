@@ -1650,7 +1650,6 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   body.console-mode main {
     display: grid;
     grid-template-columns: var(--rail-w, 340px) 7px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas:
       "upload resize stage"
       "rail   resize stage";
@@ -1662,11 +1661,20 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
     align-items: stretch;
     padding: 1rem;
   }
-  body.console-mode #upload-section { grid-area: upload; min-width: 0; }
+  /* min-height: 0 is what makes these scroll. A grid item defaults to
+     min-height: auto — its content height — so it refuses to shrink into its
+     track however small the track is told to be, and overflow-y never
+     engages: the content just runs past the bottom and body's overflow:hidden
+     clips it. Same trap as min-width: 0 on a flex item, one axis over. */
+  body.console-mode #upload-section { grid-area: upload; min-width: 0; min-height: 0;
+    overflow-y: auto; }
   body.console-mode #console-rail   { grid-area: rail; display: block; min-width: 0;
-    overflow-y: auto; }
-  body.console-mode #queue-section  { grid-area: stage; min-width: 0; margin-top: 0;
-    overflow-y: auto; }
+    min-height: 0; overflow-y: auto; }
+  body.console-mode #queue-section  { grid-area: stage; min-width: 0; min-height: 0;
+    margin-top: 0; overflow-y: auto; }
+  /* The library must not take so much of the column that the job rail under
+     it has no room left to scroll in. */
+  body.console-mode main { grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
   body.console-mode #console-resizer { grid-area: resize; }
 
   /* The rail is one narrow column, so the drop zone sits above the library
@@ -1731,16 +1739,16 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 
   /* The dock: one bar at the bottom with both the run and machine controls,
      because "what can I do right now" should be answerable in one place. */
+  /* position comes from the app-shell rule above: the dock is a flex item of
+     body, not a floating bar. It was declared fixed here too, and with equal
+     specificity the later rule won — so the dock overlaid whatever was at the
+     bottom of the page instead of taking its own band. */
   body.console-mode #console-dock {
-    position: fixed;
-    left: 0; right: 0; bottom: 0;
-    z-index: 60;
     background: var(--surface);
     border-top: 1px solid var(--border);
     box-shadow: 0 -2px 12px rgba(0,0,0,0.10);
     display: flex;
     flex-direction: column;
-    max-height: 45vh;
     overflow-y: auto;
   }
   body.console-mode #console-dock .controls-bar,
@@ -1936,4 +1944,40 @@ body.console-mode .segmented button { padding: 0 0.6rem; }
      so every move and the release are routed to it whatever is underneath —
      and a blanket pointer-events:none would have disabled the handle too. */
   body.resizing { cursor: col-resize; user-select: none; }
+}
+
+/* In the console the dock's "what is plotting" line is also the way back to
+   it: with another job selected the running card is hidden, and its live
+   speed and pen-height controls are hidden with it. */
+body.console-mode .progress-what { cursor: pointer; text-decoration: underline;
+  text-decoration-style: dotted; text-underline-offset: 3px; }
+body.console-mode .progress-what:hover { color: var(--accent-dark); }
+/* The running job's row, so it is findable in a long queue. */
+.rail-row.active { border-left: 3px solid var(--accent); }
+
+/* Preview zoom. The fit scale is multiplied, so at 100% nothing changes and
+   above it the bed simply overflows its box and the box scrolls — panning is
+   ordinary scrolling, with no second coordinate system to keep in step with
+   the placement engine. */
+.preview-zoom { display: flex; align-items: center; gap: 0.2rem; justify-content: flex-end;
+  margin-top: 0.35rem; }
+.preview-zoom .icon-btn { font-size: 1rem; min-width: 1.8rem; height: 1.8rem; padding: 0 0.3rem; }
+.preview-zoom-level { font-size: 0.75rem; color: var(--text-faint); min-width: 3em;
+  text-align: center; font-variant-numeric: tabular-nums; }
+.svg-preview.zoomed { overflow: auto; justify-content: flex-start; align-items: flex-start; }
+.svg-preview.zoomed .bed { flex: none; }
+
+/* The phone's live knobs: mirrors of the card's own inputs, so one row per
+   knob and nothing clever. */
+@media (max-width: 720px) {
+  .pr-live { display: flex; flex-direction: column; gap: 0.5rem;
+    border-top: 1px solid var(--border); padding-top: 0.8rem; }
+  .pr-live[hidden] { display: none; }
+  .pr-live-rows { display: flex; flex-direction: column; gap: 0.7rem; }
+  .pr-live-row { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.5rem; }
+  .pr-live-name { font-size: 0.82rem; color: var(--text-soft); }
+  .pr-live-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .pr-live-row input[type="range"] { grid-column: 1 / -1; width: 100%; height: 1.9rem; }
+  .pr-live-note { font-size: 0.72rem; line-height: 1.35; }
 }

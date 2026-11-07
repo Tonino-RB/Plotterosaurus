@@ -156,6 +156,9 @@ function renderLayout(mode) {
   layoutBtn.title = label;
   layoutBtn.setAttribute("aria-label", label);
   syncConsole();
+  // A layout switch resizes the preview box without a resize event, which
+  // left the bed at whatever pixel size the other layout had measured.
+  if (typeof refreshPreviews === "function") requestAnimationFrame(refreshPreviews);
 }
 
 function applyLayout(mode) {
@@ -217,6 +220,7 @@ function enableResizer(cfg, getStart) {
     const max = typeof cfg.max === "function" ? cfg.max() : cfg.max;
     const next = Math.round(drag.start + cfg.sign * (ev.clientX - drag.x0));
     applyPanelWidth(cfg.prop, cfg.key, Math.max(cfg.min, Math.min(max, next)));
+    if (typeof refreshPreviews === "function") refreshPreviews();
   });
   const end = (ev) => {
     if (!drag) return;
@@ -344,6 +348,10 @@ function renderConsoleRail() {
 
     li.addEventListener("click", () => focusConsoleJob(job.job_id));
     consoleRailList.appendChild(li);
+    // A long queue scrolls; keep the selected row where it can be seen.
+    if (job.job_id === consoleFocusId) {
+      requestAnimationFrame(() => li.scrollIntoView({ block: "nearest" }));
+    }
   }
 }
 
@@ -2063,6 +2071,7 @@ function createCardForJob(job) {
   // card showed is remembered per job, because switching tab to check the
   // paper size and losing your place in Prepare is worse than no tabs at all.
   enableBedDrag(card);
+  enablePreviewZoom(card);
   enableColumnResizer(card);
 
   const cardTabs = card.querySelector(".card-tabs");
@@ -2483,10 +2492,16 @@ const PEN_HEIGHT_KNOBS = [".pen-pos-up", ".pen-pos-down"];
 // the section sat in .col-preview, outside this selector entirely. Tabs move it
 // into .col-form, so what was implied by where it lived now has to be said.
 const LIVE_PARAMS_SECTION = "[data-section='parameters']";
+// Switching tab is navigation, not editing. The Place/Prepare/Output strip
+// sits inside .col-form, so the blanket pass disabled it while a job was
+// active — which locked the running plot's own live speed and pen-height
+// controls behind a Prepare button that could not be clicked. Looking at a
+// panel is never an edit; the controls inside it have their own locks.
+const CARD_NAV = ".card-tabs";
 function applyActiveJobLock(card, activeBlocks) {
   card.querySelectorAll(".col-form input, .col-form select, .col-form button, .col-form textarea")
     .forEach((el) => {
-      if (el.closest(LIVE_PARAMS_SECTION)) return;
+      if (el.closest(LIVE_PARAMS_SECTION) || el.closest(CARD_NAV)) return;
       el.disabled = activeBlocks;
     });
 }
@@ -3611,6 +3626,47 @@ function previewBedFrame(job) {
   return { bedW: job.paper_width_mm, bedH: job.paper_height_mm, pox: 0, poy: 0 };
 }
 
+// Preview zoom. Per job, not global: you zoom into the drawing you are
+// placing, and the next one starts fit-to-box.
+const PREVIEW_ZOOM_MIN = 1, PREVIEW_ZOOM_MAX = 8;
+function previewZoom(jobId) {
+  return (cardCtx.get(jobId) || {}).zoom || 1;
+}
+function setPreviewZoom(card, job, z) {
+  const ctx = cardCtx.get(job.job_id);
+  if (!ctx) return;
+  ctx.zoom = Math.max(PREVIEW_ZOOM_MIN, Math.min(PREVIEW_ZOOM_MAX, z));
+  const el = card.querySelector(".svg-preview");
+  if (el) el.classList.toggle("zoomed", ctx.zoom > 1);
+  const out = card.querySelector(".preview-zoom-level");
+  if (out) out.textContent = `${Math.round(ctx.zoom * 100)}%`;
+  updatePreviewTransform(card, job);
+}
+
+function enablePreviewZoom(card) {
+  const el = card.querySelector(".svg-preview");
+  if (!el) return;
+  const jobOf = () => serverState.queue.find((x) => x.job_id === card.dataset.id);
+  const step = (mult) => {
+    const job = jobOf();
+    if (job) setPreviewZoom(card, job, previewZoom(job.job_id) * mult);
+  };
+  card.querySelector(".preview-zoom-in")?.addEventListener("click", () => step(1.25));
+  card.querySelector(".preview-zoom-out")?.addEventListener("click", () => step(1 / 1.25));
+  card.querySelector(".preview-zoom-fit")?.addEventListener("click", () => {
+    const job = jobOf();
+    if (job) setPreviewZoom(card, job, 1);
+  });
+  // Ctrl/⌘ + wheel, the convention everywhere else. Without the modifier the
+  // wheel keeps scrolling the panel, which is what it should do when the bed
+  // is larger than its box.
+  el.addEventListener("wheel", (ev) => {
+    if (!ev.ctrlKey && !ev.metaKey) return;
+    ev.preventDefault();
+    step(ev.deltaY < 0 ? 1.1 : 1 / 1.1);
+  }, { passive: false });
+}
+
 function updatePreviewTransform(card, job) {
   const previewEl = card.querySelector(".svg-preview");
   const bed = previewEl.querySelector(".bed");
@@ -3666,7 +3722,11 @@ function updatePreviewTransform(card, job) {
   const availW = previewEl.clientWidth - padX;
   const availH = previewEl.clientHeight - padY;
   if (availW <= 0 || availH <= 0) return;
-  const mmToPx = Math.min(availW / extentW, availH / extentH);
+  // Zoom multiplies the fit scale rather than introducing geometry of its
+  // own: at 1 the bed fits the box exactly as before, above 1 it overflows
+  // and .svg-preview scrolls, so panning is ordinary scrolling and there is
+  // no second coordinate system to keep in step with the placement engine.
+  const mmToPx = Math.min(availW / extentW, availH / extentH) * previewZoom(job.job_id);
   bed.style.width = `${bedW * mmToPx}px`;
   bed.style.height = `${bedH * mmToPx}px`;
 
@@ -3778,6 +3838,13 @@ function renderLayers(card, job) {
   // Same for an open colour popover: rebuilding the list detaches the swatch
   // button it is anchored to. closeLayerColorPopover re-renders on the way out.
   if (openColorPopover && openColorPopover.cardId === card.dataset.id) return;
+  // And for a pen dropdown or width box in use. The optimize and plan queues
+  // broadcast as they work, so while the system calculates a rebuild closes
+  // an open dropdown before a pen can be picked and wipes a half-typed width.
+  // Focus is the only sign of an open native <select> a page can read. The
+  // next broadcast after focus leaves redraws the row.
+  const inUse = document.activeElement;
+  if (ul.contains(inUse) && inUse.matches(".layer-pen-select, .layer-stroke-width")) return;
   // Layer entries carry their own metadata (label, type) plus an optional
   // `selected` flag; entries with selected===false stay in the list so the
   // metadata is preserved across toggles. The array order IS the plot/
@@ -3847,6 +3914,9 @@ function renderLayers(card, job) {
         return;
       }
       if (e.target && e.target.classList.contains("layer-pen-select")) {
+        // Let go of the row first: a focused dropdown holds off the redraw
+        // applyPenToLayer is about to ask for (see renderLayers).
+        e.target.blur();
         applyPenToLayer(card, parseInt(e.target.dataset.index), e.target.value || null);
         return;
       }
@@ -5050,6 +5120,22 @@ function phoneSecondaryFor(status) {
   return [];
 }
 
+// The eleven live-adjustable knobs, in the order they matter at the machine.
+// [card selector, label key, only takes effect next layer]
+const PHONE_LIVE_KNOBS = [
+  [".speed-pendown", "speed.pendown_label", false],
+  [".speed-penup", "speed.penup_label", false],
+  [".accel", "speed.accel_label", false],
+  [".pen-pos-up", "pen_height.up_label", false],
+  [".pen-pos-down", "pen_height.down_label", false],
+  [".pen-rate-lower", "pen_height.rate_lower_label", false],
+  [".pen-rate-raise", "pen_height.rate_raise_label", false],
+  [".pen-delay-down", "pen_height.delay_down_label", false],
+  [".pen-delay-up", "pen_height.delay_up_label", false],
+  [".cornering", "speed.cornering_label", true],
+  [".accel-penup", "speed.accel_penup_label", true],
+];
+
 function renderPhoneRun() {
   if (!phoneRun) return;
   const s = serverState;
@@ -5130,6 +5216,55 @@ function renderPhoneRun() {
     b.disabled = btn.disabled;
     b.onclick = () => btn.click();
     sec.appendChild(b);
+  }
+
+  // The live knobs. Mirrors of the card's own inputs rather than a second set
+  // of controls: each one writes to the card input and fires the event the
+  // card already listens for, so the debounce, the unit conversion and the
+  // POST are the implementation that is already there and already tested.
+  // Only while plotting — set_live_plot_settings refuses in any other state.
+  const liveWrap = phoneRun.querySelector(".pr-live");
+  const liveRows = phoneRun.querySelector(".pr-live-rows");
+  const card = cardEls.get(active.job_id);
+  liveWrap.hidden = !(status === "plotting" && card);
+  if (!liveWrap.hidden && liveRows.dataset.for !== active.job_id) {
+    liveRows.dataset.for = active.job_id;
+    liveRows.replaceChildren();
+    for (const [sel, labelKey, nextLayer] of PHONE_LIVE_KNOBS) {
+      const src = card.querySelector(sel);
+      if (!src) continue;
+      const row = document.createElement("label");
+      row.className = "pr-live-row";
+      const name = document.createElement("span");
+      name.className = "pr-live-name";
+      name.textContent = t(labelKey) + (nextLayer ? " \u00b7 " + t("card.takes_effect_next_layer") : "");
+      const val = document.createElement("span");
+      val.className = "pr-live-val";
+      val.textContent = src.value;
+      const range = document.createElement("input");
+      range.type = "range";
+      range.min = src.min; range.max = src.max; range.step = src.step || 1;
+      range.value = src.value;
+      range.addEventListener("input", () => {
+        val.textContent = range.value;
+        src.value = range.value;
+        src.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      row.append(name, val, range);
+      liveRows.appendChild(row);
+    }
+  } else if (!liveWrap.hidden) {
+    // Keep the mirrors in step with values changed elsewhere.
+    let i = 0;
+    for (const [sel] of PHONE_LIVE_KNOBS) {
+      const src = card.querySelector(sel);
+      const row = liveRows.children[i];
+      if (src && row) {
+        row.querySelector("input").value = src.value;
+        row.querySelector(".pr-live-val").textContent = src.value;
+      }
+      if (src) i++;
+    }
   }
 
   // Calibration sheets and the origin nudge are pen-change-pause only, which
@@ -5282,6 +5417,18 @@ function applyTopControls() {
 // What is on the bed, above the bar. The card carrying this can be scrolled
 // far out of view during a long plot, and the sticky bar is the one thing
 // always on screen.
+// The dock names what is plotting; in the console that name is also the way
+// back to it. Selecting another job hides the running card, and its live speed
+// and pen-height controls go with it — this is how you get them back without
+// hunting for the row in the rail.
+const progressWhatEl = queueProgress.querySelector(".progress-what");
+if (progressWhatEl) {
+  progressWhatEl.addEventListener("click", () => {
+    if (!document.body.classList.contains("console-mode")) return;
+    if (serverState.active_id) focusConsoleJob(serverState.active_id);
+  });
+}
+
 function renderProgressWhat(job) {
   const whatEl = queueProgress.querySelector(".progress-what");
   if (!whatEl) return;
@@ -7544,9 +7691,13 @@ async function startUpdate(dryRun, force = false) {
   setTimeout(tick, 1200);
 }
 
-window.addEventListener("resize", () => {
+// The bed is laid out in pixels (bed.style.width = bedW * mmToPx), measured
+// from the preview box, so anything that changes that box's size has to ask
+// for a recompute — nothing else does it.
+function refreshPreviews() {
   cardEls.forEach((card, id) => {
     const job = serverState.queue.find((j) => j.job_id === id);
     if (job) updatePreviewTransform(card, job);
   });
-});
+}
+window.addEventListener("resize", refreshPreviews);

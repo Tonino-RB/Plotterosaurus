@@ -607,5 +607,10 @@
   "phone.waiting_for_you": "À sua espera",
   "phone.load_next_pen": "Coloque a caneta seguinte",
   "phone.calibration_label": "Calibração — um toque",
-  "phone.placing_elsewhere": "Papel, margens e transformação precisam da pré-visualização ao lado — coloque o desenho num ecrã maior."
+  "phone.placing_elsewhere": "Papel, margens e transformação precisam da pré-visualização ao lado — coloque o desenho num ecrã maior.",
+  "phone.live_adjust": "Ajuste em direto",
+  "phone.live_note": "Aplica-se à camada em curso. Dois ajustes estão marcados «camada seguinte».",
+  "preview.zoom_in": "Ampliar",
+  "preview.zoom_out": "Reduzir",
+  "preview.zoom_fit": "Ajustar à janela"
 }

@@ -607,5 +607,10 @@
   "phone.waiting_for_you": "Waiting for you",
   "phone.load_next_pen": "Load the next pen",
   "phone.calibration_label": "Calibration — one tap",
-  "phone.placing_elsewhere": "Paper, margins and transform need the preview beside them — place a drawing on a bigger screen."
+  "phone.placing_elsewhere": "Paper, margins and transform need the preview beside them — place a drawing on a bigger screen.",
+  "phone.live_adjust": "Live adjust",
+  "phone.live_note": "Applies to the layer being drawn. Two knobs are marked “next layer”.",
+  "preview.zoom_in": "Zoom in",
+  "preview.zoom_out": "Zoom out",
+  "preview.zoom_fit": "Fit to window"
 }

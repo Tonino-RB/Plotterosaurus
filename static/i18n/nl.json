@@ -607,5 +607,10 @@
   "phone.waiting_for_you": "Wacht op jou",
   "phone.load_next_pen": "Plaats de volgende pen",
   "phone.calibration_label": "Kalibratie — één tik",
-  "phone.placing_elsewhere": "Papier, marges en transformatie hebben de voorvertoning ernaast nodig — plaats een tekening op een groter scherm."
+  "phone.placing_elsewhere": "Papier, marges en transformatie hebben de voorvertoning ernaast nodig — plaats een tekening op een groter scherm.",
+  "phone.live_adjust": "Live aanpassen",
+  "phone.live_note": "Geldt voor de laag die wordt getekend. Twee regelaars zijn gemarkeerd „volgende laag”.",
+  "preview.zoom_in": "Inzoomen",
+  "preview.zoom_out": "Uitzoomen",
+  "preview.zoom_fit": "Passend maken"
 }

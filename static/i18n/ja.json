@@ -607,5 +607,10 @@
   "phone.waiting_for_you": "お待ちしています",
   "phone.load_next_pen": "次のペンをセット",
   "phone.calibration_label": "キャリブレーション（ワンタップ）",
-  "phone.placing_elsewhere": "用紙・余白・変換はプレビューと並べて調整します。大きい画面で配置してください。"
+  "phone.placing_elsewhere": "用紙・余白・変換はプレビューと並べて調整します。大きい画面で配置してください。",
+  "phone.live_adjust": "ライブ調整",
+  "phone.live_note": "描画中のレイヤーに適用されます。２つは「次のレイヤー」表示です。",
+  "preview.zoom_in": "拡大",
+  "preview.zoom_out": "縮小",
+  "preview.zoom_fit": "ウィンドウに合わせる"
 }

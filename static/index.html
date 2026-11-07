@@ -1215,6 +1215,11 @@
       </div>
       <button type="button" class="pr-primary primary"></button>
       <div class="pr-secondary"></div>
+      <div class="pr-live" hidden>
+        <span class="pr-section-label" data-i18n="phone.live_adjust">Live adjust</span>
+        <div class="pr-live-rows"></div>
+        <span class="pr-live-note muted" data-i18n="phone.live_note">Applies to the layer being drawn. Two knobs are marked “next layer”.</span>
+      </div>
       <div class="pr-calibration" hidden>
         <span class="pr-section-label" data-i18n="phone.calibration_label">Calibration — one tap</span>
         <div class="pr-calibration-rows"></div>
@@ -1341,6 +1346,12 @@
                 <span class="preview-status-spinner"></span>
                 <span class="preview-status-text"></span>
               </div>
+            </div>
+            <div class="preview-zoom">
+              <button type="button" class="icon-btn preview-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-title="preview.zoom_out" data-i18n-aria-label="preview.zoom_out">&minus;</button>
+              <span class="preview-zoom-level">100%</span>
+              <button type="button" class="icon-btn preview-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-title="preview.zoom_in" data-i18n-aria-label="preview.zoom_in">+</button>
+              <button type="button" class="icon-btn preview-zoom-fit" title="Fit" aria-label="Fit to window" data-i18n-title="preview.zoom_fit" data-i18n-aria-label="preview.zoom_fit">⤢</button>
             </div>
             <div class="preview-meta muted">
               <span class="svg-dims"></span>

@@ -607,5 +607,10 @@
   "phone.waiting_for_you": "Te espera",
   "phone.load_next_pen": "Coloca el siguiente bolígrafo",
   "phone.calibration_label": "Calibración — un toque",
-  "phone.placing_elsewhere": "Papel, márgenes y transformación necesitan la vista previa al lado: coloca el dibujo en una pantalla mayor."
+  "phone.placing_elsewhere": "Papel, márgenes y transformación necesitan la vista previa al lado: coloca el dibujo en una pantalla mayor.",
+  "phone.live_adjust": "Ajuste en vivo",
+  "phone.live_note": "Se aplica a la capa en curso. Dos ajustes están marcados «capa siguiente».",
+  "preview.zoom_in": "Acercar",
+  "preview.zoom_out": "Alejar",
+  "preview.zoom_fit": "Ajustar a la ventana"
 }

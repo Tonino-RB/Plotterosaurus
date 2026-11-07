@@ -607,5 +607,10 @@
   "phone.waiting_for_you": "等你处理",
   "phone.load_next_pen": "装上下一支笔",
   "phone.calibration_label": "校准 — 一次点击",
-  "phone.placing_elsewhere": "纸张、边距和变换需要预览在旁 — 请在更大的屏幕上定位。"
+  "phone.placing_elsewhere": "纸张、边距和变换需要预览在旁 — 请在更大的屏幕上定位。",
+  "phone.live_adjust": "实时调节",
+  "phone.live_note": "应用于正在绘制的图层。两项标有“下一图层”。",
+  "preview.zoom_in": "放大",
+  "preview.zoom_out": "缩小",
+  "preview.zoom_fit": "适应窗口"
 }
