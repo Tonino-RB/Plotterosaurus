@@ -5164,9 +5164,9 @@ function phoneSecondaryFor(status) {
   // [label key, the existing button it clicks]. Reusing the real buttons means
   // one implementation of every action, and anything that disables them
   // disables these too.
-  if (status === "plotting") return [["controls.pause_pen_up", pausePenUpBtn], ["controls.cancel", cancelBtn]];
-  if (status === "awaiting_pen_change") return [["controls.cancel", cancelBtn]];
-  if (status === "paused") return [["controls.cancel", cancelBtn]];
+  if (status === "plotting") return [["controls.pause_pen_up", pausePenUpBtn], ["common.cancel", cancelBtn]];
+  if (status === "awaiting_pen_change") return [["common.cancel", cancelBtn]];
+  if (status === "paused") return [["common.cancel", cancelBtn]];
   return [];
 }
 
