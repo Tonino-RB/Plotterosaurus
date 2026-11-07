@@ -830,6 +830,8 @@ function buildJobPayload(svg, fallbackName) {
       optimize_svg_linesimplify: appSettings.optimize_svg_linesimplify_default,
       optimize_svg_linesort: appSettings.optimize_svg_linesort_default,
       optimize_svg_reloop: appSettings.optimize_svg_reloop_default,
+      line_order: "off",
+      line_order_band_mm: 20,
       // Expert mode always starts off for a new job; only the boxes' last-typed
       // text is remembered (see config.OPTIMIZE_EXPERT_*_CMD_DEFAULT).
       optimize_mode: "beginner",
@@ -1889,6 +1891,9 @@ function createCardForJob(job) {
   card.querySelector(".optimize-linesort").checked = job.optimize_svg_linesort !== false;
   card.querySelector(".optimize-reloop").checked = job.optimize_svg_reloop !== false;
   card.querySelector(".optimize-tolerance").value = (job.optimize_svg_tolerance_mm ?? 0.10).toFixed(2);
+  card.querySelector(".line-order").value = job.line_order || "off";
+  card.querySelector(".line-order-band").value = job.line_order_band_mm ?? 20;
+  applyLineOrderStyle(card);
   card.querySelector(".grid-enable").checked = !!job.grid_enabled;
   card.querySelector(".grid-copies").value = job.grid_copies ?? 4;
   card.querySelector(".grid-fit").value = job.grid_fit === "ink" ? "ink" : "page";
@@ -1990,6 +1995,11 @@ function createCardForJob(job) {
       queueCardUpdate(card);
     }));
   card.querySelector(".optimize-tolerance").addEventListener("change", () => queueCardUpdate(card));
+  card.querySelector(".line-order").addEventListener("change", () => {
+    applyLineOrderStyle(card);
+    queueCardUpdate(card);
+  });
+  card.querySelector(".line-order-band").addEventListener("change", () => queueCardUpdate(card));
   card.querySelector(".grid-enable").addEventListener("change", () => {
     applyGridEnabledStyle(card);
     queueCardUpdate(card);
@@ -2506,6 +2516,33 @@ function applyActiveJobLock(card, activeBlocks) {
     });
 }
 
+// Show only what still has an effect.
+//
+// A card whose job is on the machine used to show all nine panels with most of
+// them disabled, which reads as "broken" rather than "not now" — and buried
+// the few controls that do still work. Running, the card shows the live speed
+// and pen-height panel and nothing else; paper, margins, transform, layers,
+// optimize, grid, job and export all describe a file that is already being
+// drawn.
+function syncLiveOnly(card, job, activeBlocks) {
+  const ctx = cardCtx.get(job.job_id) || {};
+  const liveOnly = activeBlocks && job.job_id === serverState.active_id;
+  card.classList.toggle("live-only", liveOnly);
+  if (liveOnly) {
+    // The one panel left has to be open and in front, or "only the live
+    // controls are shown" shows nothing. Forced once on entering the state,
+    // not on every broadcast, so it can still be collapsed afterwards.
+    if (!ctx.liveOnlyApplied) {
+      ctx.liveOnlyApplied = true;
+      showCardTab(card, "prepare");
+      card.querySelector(`[data-section='parameters']`)?.classList.remove("collapsed");
+    }
+  } else if (ctx.liveOnlyApplied) {
+    ctx.liveOnlyApplied = false;
+    showCardTab(card, ctx.tab || "place");
+  }
+}
+
 function syncParamEditability(card, job) {
   const active = job.job_id === serverState.active_id;
   const editable = ["ready", "completed", "failed", "cancelled"].includes(job.status);
@@ -2751,6 +2788,7 @@ function updateCard(card, job) {
   // re-asserted after it, every time.
   applyPreOptimizedLock(card, job);
   syncParamEditability(card, job);
+  syncLiveOnly(card, job, activeBlocks);
   // Re-assert the chosen tab: a state broadcast re-renders panels, and a
   // card whose tab silently reset to Place every few seconds mid-plot
   // would be unusable.
@@ -3351,12 +3389,21 @@ function syncOptimizeMaster(card) {
   applyOptimizeEnabledStyle(card);
 }
 
+// The band only means something for a sweep in a direction.
+function applyLineOrderStyle(card) {
+  const mode = card.querySelector(".line-order").value;
+  card.querySelector(".line-order-band-field").hidden = mode === "off" || mode === "nearest";
+}
+
 function resetOptimize(card) {
   card.querySelector(".optimize").checked = !!appSettings.optimize_svg_default;
   card.querySelector(".optimize-linemerge").checked = !!appSettings.optimize_svg_linemerge_default;
   card.querySelector(".optimize-linesimplify").checked = !!appSettings.optimize_svg_linesimplify_default;
   card.querySelector(".optimize-linesort").checked = !!appSettings.optimize_svg_linesort_default;
   card.querySelector(".optimize-reloop").checked = !!appSettings.optimize_svg_reloop_default;
+  card.querySelector(".line-order").value = "off";
+  card.querySelector(".line-order-band").value = 20;
+  applyLineOrderStyle(card);
   card.querySelector(".optimize-tolerance").value =
     (appSettings.optimize_svg_tolerance_default_mm ?? 0.10).toFixed(2);
   applyOptimizeEnabledStyle(card);
@@ -4502,6 +4549,9 @@ async function sendCardUpdate(card, pending) {
     updates.optimize_svg_linesimplify = card.querySelector(".optimize-linesimplify").checked;
     updates.optimize_svg_linesort = card.querySelector(".optimize-linesort").checked;
     updates.optimize_svg_reloop = card.querySelector(".optimize-reloop").checked;
+    updates.line_order = card.querySelector(".line-order").value;
+    const band = parseFloat(card.querySelector(".line-order-band").value);
+    if (isFinite(band) && band > 0) updates.line_order_band_mm = band;
     const tol = parseFloat(card.querySelector(".optimize-tolerance").value);
     if (isFinite(tol) && tol > 0) updates.optimize_svg_tolerance_mm = tol;
     updates.optimize_mode = getSegmentedValue(card.querySelector(".optimize-mode"), "beginner");

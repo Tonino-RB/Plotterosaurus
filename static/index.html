@@ -1702,6 +1702,22 @@
                     </div>
                     <pre class="optimize-expert-log" hidden></pre>
                   </div>
+                  <label class="field">
+                    <span class="field-label" data-i18n="optimize.line_order">Drawing order on the page</span>
+                    <select class="line-order">
+                      <option value="off" data-i18n="optimize.line_order_off">As in the file</option>
+                      <option value="nearest" data-i18n="optimize.line_order_nearest">Shortest travel</option>
+                      <option value="top_bottom" data-i18n="optimize.line_order_top_bottom">Top to bottom</option>
+                      <option value="bottom_top" data-i18n="optimize.line_order_bottom_top">Bottom to top</option>
+                      <option value="left_right" data-i18n="optimize.line_order_left_right">Left to right</option>
+                      <option value="right_left" data-i18n="optimize.line_order_right_left">Right to left</option>
+                    </select>
+                  </label>
+                  <label class="field line-order-band-field" hidden>
+                    <span class="field-label" data-i18n="optimize.line_order_band">Band (mm) — narrower follows the direction more strictly, wider travels less</span>
+                    <input type="number" class="line-order-band" min="1" max="500" step="1" value="20" />
+                  </label>
+                  <p class="muted" data-i18n="optimize.line_order_note">Worked out after placement, so it follows the page whatever the rotation or mirror. Curves are flattened into short straight lines.</p>
                 </div>
               </section>
               <section class="card-section collapsed" data-section="grid">

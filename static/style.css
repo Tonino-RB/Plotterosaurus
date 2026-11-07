@@ -1981,3 +1981,18 @@ body.console-mode .progress-what:hover { color: var(--accent-dark); }
   .pr-live-row input[type="range"] { grid-column: 1 / -1; width: 100%; height: 1.9rem; }
   .pr-live-note { font-size: 0.72rem; line-height: 1.35; }
 }
+
+/* While a job is on the machine, the card shows only what still has an
+   effect. The preparation panels are not merely uneditable then — they are
+   the wrong question, and leaving nine greyed panels on screen reads as
+   broken while burying the few controls that do work. */
+.job-card.live-only .card-tabs { display: none; }
+.job-card.live-only .card-tab-panel[data-tab="place"],
+.job-card.live-only .card-tab-panel[data-tab="output"] { display: none; }
+.job-card.live-only .card-tab-panel[data-tab="prepare"] { display: block; }
+.job-card.live-only [data-section="layers"],
+.job-card.live-only [data-section="optimize"],
+.job-card.live-only [data-section="grid"] { display: none; }
+/* Nothing is greyed here any more, because nothing shown is refused — except
+   the speed group at a pen-change pause, which says why in its own note. */
+.job-card.live-only.readonly .col-form { opacity: 1; }
