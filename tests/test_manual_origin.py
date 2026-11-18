@@ -402,6 +402,29 @@ def test_the_paper_origin_jog_is_never_asked_to_confirm_going_behind_the_origin(
     assert state.manual_origin_offset() == (6.0, 6.0)
 
 
+def test_two_nudges_at_once_are_recorded_as_far_as_they_moved(paused, monkeypatch):
+    """The routes run in a thread pool, so two quick clicks arrive together.
+    Each must see the other's result: the carriage moved twice, so the stored
+    nudge — what the end of the run walks back — has to say so too."""
+    import threading
+    import time
+    moves = []
+
+    def slow_jog(dx, dy):
+        time.sleep(0.2)          # a real serial jog takes about this long
+        moves.append((dx, dy))
+
+    monkeypatch.setattr(plot_worker, "_jog_carriage", slow_jog)
+    clicks = [threading.Thread(target=plot_worker.nudge_origin, args=(0.1, 0.0))
+              for _ in range(2)]
+    for c in clicks:
+        c.start()
+    for c in clicks:
+        c.join()
+    assert moves == [(0.1, 0.0), (0.1, 0.0)]
+    assert state.origin_nudge() == pytest.approx((0.2, 0.0))
+
+
 # Park at the far corner -------------------------------------------------------
 #
 # The bed corner opposite the origin, PARK_MARGIN_MM in from both edges — an

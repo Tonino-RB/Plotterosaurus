@@ -1556,7 +1556,22 @@ def _jog_carriage(dx_mm: float, dy_mm: float) -> None:
             pass
 
 
+# Held across every change to the run's origin nudge: read, guard, move,
+# record. Two nudges let through together both read the same starting value,
+# both move the carriage, and only one is recorded — two quick clicks moved it
+# 0.2 mm and stored 0.1, and the walk-back at the end of the run then left the
+# carriage off by the difference. FastAPI runs these routes in a thread pool,
+# so nothing else serializes them.
+_nudge_lock = threading.Lock()
+
+
 def nudge_origin(dx_mm: float, dy_mm: float, confirm_below_origin: bool = False) -> None:
+    """One nudge at a time — see _nudge_lock and _nudge_origin."""
+    with _nudge_lock:
+        _nudge_origin(dx_mm, dy_mm, confirm_below_origin)
+
+
+def _nudge_origin(dx_mm: float, dy_mm: float, confirm_below_origin: bool) -> None:
     """Shift the origin of the remaining (not-yet-plotted) stages by a small
     delta, to compensate for paper drift between layers during a pen-change
     pause. Belongs to this run only: never written back to the job record,
@@ -1665,15 +1680,16 @@ def _undo_origin_nudge() -> None:
     pre-flight check measures, and that manual_jog_home can walk back.
     Clearing it outright would leave exactly the same physical drift with
     nothing left pointing at it."""
-    x, y = state.origin_nudge()
-    if x or y:
-        try:
-            _jog_carriage(-x, -y)
-        except Exception:
-            log.exception("could not walk the origin nudge back to the run's origin")
-            manual_x, manual_y = state.manual_origin_offset()
-            state.set_manual_origin_offset(manual_x + x, manual_y + y)
-    state.set_origin_nudge(0.0, 0.0)
+    with _nudge_lock:
+        x, y = state.origin_nudge()
+        if x or y:
+            try:
+                _jog_carriage(-x, -y)
+            except Exception:
+                log.exception("could not walk the origin nudge back to the run's origin")
+                manual_x, manual_y = state.manual_origin_offset()
+                state.set_manual_origin_offset(manual_x + x, manual_y + y)
+        state.set_origin_nudge(0.0, 0.0)
 
 
 def manual_jog(dx_mm: float, dy_mm: float, confirm_below_origin: bool = False) -> None:
@@ -1849,11 +1865,12 @@ def _apply_stage_pen_offset(job: dict, stage: dict) -> None:
     dx, dy = round(tx - _run_pen_offset[0], 3), round(ty - _run_pen_offset[1], 3)
     if dx == 0 and dy == 0:
         return
-    _jog_carriage(dx, dy)
-    nx, ny = state.origin_nudge()
-    # Rounded like the offsets themselves, so pens that cancel out leave an
-    # exact zero for _undo_origin_nudge rather than float dust it would jog.
-    state.set_origin_nudge(round(nx + dx, 3), round(ny + dy, 3))
+    with _nudge_lock:
+        _jog_carriage(dx, dy)
+        nx, ny = state.origin_nudge()
+        # Rounded like the offsets themselves, so pens that cancel out leave an
+        # exact zero for _undo_origin_nudge rather than float dust it would jog.
+        state.set_origin_nudge(round(nx + dx, 3), round(ny + dy, 3))
     _run_pen_offset = (tx, ty)
 
 
