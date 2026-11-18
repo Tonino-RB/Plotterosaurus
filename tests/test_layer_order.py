@@ -192,6 +192,7 @@ let serverState = { queue: [ { job_id: "j", layer_selections: [
   {index:1,label:"b",selected:true},
   {index:2,label:"c",selected:true}] } ] };
 const cardUpdateUnconfirmed = new Map();
+const cardUpdateGen = new Map();
 """
 
 
@@ -242,3 +243,53 @@ def test_a_broadcast_for_another_job_is_left_alone():
     ctx.eval("applyUnconfirmedEdits()")
     assert ctx.eval("serverState.queue[0].transform_scale") == 2
     assert ctx.eval("serverState.queue[1].transform_scale") == 1
+
+
+def test_a_stale_reply_does_not_drop_a_newer_edit():
+    """Untick a layer, tick it again before the first PATCH returns: that
+    first reply must not clear the overlay holding the newer "on", or the next
+    broadcast shows the layer disabled."""
+    source = (STATIC / "app.js").read_text()
+    ctx = quickjs.Context()
+    ctx.eval(BROADCAST_HARNESS
+             + _extract_function(source, "rememberUnconfirmed") + "\n"
+             + _extract_function(source, "settleUnconfirmed") + "\n"
+             + _extract_function(source, "applyUnconfirmedEdits"))
+    ctx.eval('rememberUnconfirmed("j", {x: "off"}); const g1 = cardUpdateGen.get("j");')
+    ctx.eval('rememberUnconfirmed("j", {x: "on"}); const g2 = cardUpdateGen.get("j");')
+    ctx.eval('settleUnconfirmed("j", g1)')          # first PATCH comes back
+    ctx.eval('serverState = { queue: [ { job_id: "j", x: "off" } ] }; applyUnconfirmedEdits();')
+    assert ctx.eval("serverState.queue[0].x") == "on"
+    ctx.eval('settleUnconfirmed("j", g2)')          # second PATCH comes back
+    assert ctx.eval('cardUpdateUnconfirmed.has("j")') is False
+
+
+def test_patches_for_one_card_go_out_one_at_a_time():
+    """PATCH /jobs runs in the server's threadpool, so two in flight at once
+    can be applied in either order. Under load a layer turned off and on again
+    landed "on" then "off". The second PATCH must wait for the first."""
+    source = (STATIC / "app.js").read_text()
+    ctx = quickjs.Context()
+    ctx.eval("""
+const cardUpdateGen = new Map();
+const sent = [];
+const resolvers = [];
+function sendCardUpdate(card, pending) {
+  sent.push(pending.v);
+  return new Promise((r) => resolvers.push(r));
+}
+""" + _extract_function(source, "dispatchCardUpdate").replace(
+        "function dispatchCardUpdate", "const cardUpdateChain = new Map();\nfunction dispatchCardUpdate"))
+    ctx.eval('const card = {dataset: {id: "j"}};'
+             'dispatchCardUpdate(card, {v: "off"}); dispatchCardUpdate(card, {v: "on"});')
+    while ctx.execute_pending_job():
+        pass
+    assert json.loads(ctx.eval("JSON.stringify(sent)")) == ["off"]
+    ctx.eval("resolvers[0]()")
+    while ctx.execute_pending_job():
+        pass
+    assert json.loads(ctx.eval("JSON.stringify(sent)")) == ["off", "on"]
+    ctx.eval("resolvers[1]()")
+    while ctx.execute_pending_job():
+        pass
+    assert ctx.eval('cardUpdateChain.has("j")') is False

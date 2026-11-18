@@ -4461,9 +4461,36 @@ const cardUpdatePending = new Map();
 // So an edit stays here from the moment it is made until the PATCH carrying it
 // comes back, and every broadcast is re-overlaid with it on the way in.
 const cardUpdateUnconfirmed = new Map();   // job_id -> {field: value}
+// Bumped on every edit, so a PATCH coming back can tell whether a newer edit
+// was made after it went out — and if so, leave the overlay alone.
+const cardUpdateGen = new Map();           // job_id -> int
 
 function rememberUnconfirmed(id, updates) {
   cardUpdateUnconfirmed.set(id, { ...(cardUpdateUnconfirmed.get(id) || {}), ...updates });
+  cardUpdateGen.set(id, (cardUpdateGen.get(id) || 0) + 1);
+}
+
+// Clear the overlay only if nothing was edited since this PATCH was built;
+// otherwise the newer edit would show as reverted until its own PATCH lands.
+function settleUnconfirmed(id, gen) {
+  if ((cardUpdateGen.get(id) || 0) === gen) cardUpdateUnconfirmed.delete(id);
+}
+
+// One PATCH in flight per card, the next one waiting for it. PATCH /jobs runs
+// in the server's threadpool, so two sent back to back can be applied in
+// either order — under load (vpype running) a layer turned off and on again
+// could land "on" then "off", and the job ended up with the layer disabled.
+const cardUpdateChain = new Map();         // job_id -> Promise
+
+function dispatchCardUpdate(card, pending) {
+  const id = card.dataset.id;
+  pending.gen = cardUpdateGen.get(id) || 0;
+  const next = (cardUpdateChain.get(id) || Promise.resolve())
+    .then(() => sendCardUpdate(card, pending))
+    .catch(() => {});
+  cardUpdateChain.set(id, next);
+  next.then(() => { if (cardUpdateChain.get(id) === next) cardUpdateChain.delete(id); });
+  return next;
 }
 
 function applyUnconfirmedEdits() {
@@ -4487,7 +4514,7 @@ function queueCardUpdate(card, immediateUpdates = null) {
   cardUpdateTimers.set(id, setTimeout(() => {
     cardUpdateTimers.delete(id);
     cardUpdatePending.delete(id);
-    sendCardUpdate(card, pending);
+    dispatchCardUpdate(card, pending);
   }, 150));
 }
 
@@ -4605,13 +4632,13 @@ async function sendCardUpdate(card, pending) {
       }
       // serverState was written to optimistically (see the layer handlers), so
       // it can't be trusted as the "before" state — re-read the job.
-      cardUpdateUnconfirmed.delete(card.dataset.id);
+      settleUnconfirmed(card.dataset.id, pending.gen);
       await revertCardToServer(card);
       return;
     }
     // The server now holds these values, so the next broadcast carries them
     // and the overlay has nothing left to protect.
-    cardUpdateUnconfirmed.delete(card.dataset.id);
+    settleUnconfirmed(card.dataset.id, pending.gen);
     if (errEl) { errEl.hidden = true; errEl.textContent = ""; }
     // Mirrors app/main.py's _persist_expert_defaults: the server just
     // remembered this box's text as the next new job's pre-fill, but
@@ -4626,7 +4653,7 @@ async function sendCardUpdate(card, pending) {
     // broadcast (upload metadata isn't broadcast), so re-pull the library.
     if ("name" in updates || "layer_mode" in updates) loadLibrary();
   } catch (e) {
-    cardUpdateUnconfirmed.delete(card.dataset.id);
+    settleUnconfirmed(card.dataset.id, pending.gen);
     if (errEl) {
       errEl.textContent = t("card.save_failed", { message: e.message });
       errEl.hidden = false;
@@ -4643,14 +4670,16 @@ async function sendCardUpdate(card, pending) {
 // land first — otherwise the job can start with the pre-edit order/settings.
 // Any action that immediately reads job state server-side should await this.
 async function flushPendingCardUpdates() {
-  const ids = [...cardUpdateTimers.keys()];
+  const ids = [...new Set([...cardUpdateTimers.keys(), ...cardUpdateChain.keys()])];
   await Promise.all(ids.map((id) => {
     clearTimeout(cardUpdateTimers.get(id));
     cardUpdateTimers.delete(id);
     const pending = cardUpdatePending.get(id);
     cardUpdatePending.delete(id);
     const card = queueList.querySelector(`[data-id="${id}"]`);
-    return (pending && card) ? sendCardUpdate(card, pending) : Promise.resolve();
+    if (pending && card) dispatchCardUpdate(card, pending);
+    // Wait for everything already in flight too, not just what was debounced.
+    return cardUpdateChain.get(id) || Promise.resolve();
   }));
 }
 
