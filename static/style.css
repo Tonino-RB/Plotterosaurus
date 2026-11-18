@@ -1309,12 +1309,12 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 }
 .jog-action-btn:hover:not(:disabled) { background: var(--border-dark); }
 .jog-action-btn:active:not(:disabled) { background: var(--accent-dark); color: var(--text); }
-.jog-action-btn.jog-flash-ok { background: var(--ok); color: #fff; }
+.jog-action-btn.jog-flash-ok, .finetune-card button.jog-flash-ok { background: var(--ok); color: #fff; }
 @keyframes jog-flash-err-blink {
   0%, 49% { background: var(--danger); color: #fff; }
   50%, 100% { background: var(--border); color: var(--text); }
 }
-.jog-action-btn.jog-flash-err-blink { animation: jog-flash-err-blink 0.4s steps(1, end) 2; }
+.jog-action-btn.jog-flash-err-blink, .finetune-card button.jog-flash-err-blink { animation: jog-flash-err-blink 0.4s steps(1, end) 2; }
 
 /* Wide enough that .form-row wraps it onto its own line rather than letting
    the three-way segmented control overflow and clip its last option — which
@@ -1333,7 +1333,7 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 
 .jog-shortcut-btn { padding: 0.3rem 0.5rem; }
 .jog-home-btn { padding: 0.3rem 0.5rem; }
-.jog-park-btn { padding: 0.3rem 0.5rem; }
+.jog-park-btn, .jog-finetune-btn { padding: 0.3rem 0.5rem; }
 
 .jog-origin-btn { padding: 0.3rem 0.5rem; display: inline-flex; align-items: center; justify-content: center; }
 .jog-origin-btn > svg { width: 0.95rem; height: 0.95rem; display: block; }
@@ -1395,6 +1395,27 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 .nudge-axis { display: flex; align-items: center; gap: 0.35rem; }
 .nudge-axis-label { font-weight: 600; width: 1em; text-align: center; }
 .nudge-readout { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.finetune-card { max-width: 32rem; }
+.finetune-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.25rem; margin: 0.75rem 0; }
+/* Arrows laid out as a cross, so each button sits on the side it moves toward. */
+.finetune-cross {
+  display: grid;
+  grid-template-columns: repeat(3, 3rem);
+  grid-template-rows: repeat(3, 3rem);
+  grid-template-areas: ". up ." "left mid right" ". down .";
+  gap: 0.3rem;
+}
+.finetune-cross .finetune-btn { font-size: 1.25rem; padding: 0; }
+.finetune-up { grid-area: up; }
+.finetune-left { grid-area: left; }
+.finetune-right { grid-area: right; }
+.finetune-down { grid-area: down; }
+.finetune-readout { grid-area: mid; align-self: center; font-size: 0.8rem; line-height: 1.3; }
+.finetune-side { display: flex; flex-direction: column; gap: 0.75rem; }
+.finetune-steps { display: flex; align-items: center; gap: 0.3rem; }
+.finetune-steps .finetune-step { min-width: 2.6rem; padding: 0.4rem 0.5rem; }
+.finetune-step[aria-pressed="true"] { background: var(--accent-dark); color: var(--text); }
+.finetune-pen { display: flex; gap: 0.4rem; }
 /* Transform section: the mirror toggles and "centre on page". The two mirrors
    are stateful, so they keep the accent while they are on — the preview shows
    the flip, but a flipped drawing can look plausibly unflipped. */

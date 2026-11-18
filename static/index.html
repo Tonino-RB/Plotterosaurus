@@ -133,6 +133,7 @@
           <button id="jog-move-btn" type="button" class="jog-action-btn" data-i18n="controls.move" title="Move" aria-label="Move" data-i18n-title="controls.move" data-i18n-aria-label="controls.move">Move</button>
           <button id="jog-shortcut-btn" type="button" class="jog-action-btn jog-shortcut-btn" title="Jog to paper origin" aria-label="Jog to paper origin" data-i18n-title="a11y.jog_paper_origin" data-i18n-aria-label="a11y.jog_paper_origin">⇱</button>
           <button id="jog-park-btn" type="button" class="jog-action-btn jog-park-btn" title="Park at the far corner" aria-label="Park at the far corner" data-i18n-title="a11y.jog_park" data-i18n-aria-label="a11y.jog_park">⇲</button>
+          <button id="jog-finetune-btn" type="button" class="jog-action-btn jog-finetune-btn" title="Fine-tune paper origin" aria-label="Fine-tune paper origin" data-i18n-title="a11y.jog_finetune" data-i18n-aria-label="a11y.jog_finetune">✥</button>
           <button id="jog-home-btn" type="button" class="jog-action-btn jog-home-btn" title="Return to Origin" aria-label="Return to origin" data-i18n-title="a11y.jog_home" data-i18n-aria-label="a11y.jog_home">⌂</button>
           <button id="jog-origin-btn" type="button" class="jog-action-btn jog-origin-btn" title="Set origin here" aria-label="Set origin here" data-i18n-title="a11y.jog_set_origin" data-i18n-aria-label="a11y.jog_set_origin">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -220,6 +221,39 @@
         <button id="shutdown-confirm" class="danger" data-i18n="shutdown.confirm">Shut down</button>
       </div>
       <div id="shutdown-message" class="muted"></div>
+    </div>
+  </div>
+
+  <!-- Before #below-origin-modal on purpose: a fine-tune step past the origin
+       raises that prompt, and it has to stack on top of this window. -->
+  <div id="finetune-modal" class="modal" hidden>
+    <div class="modal-card finetune-card">
+      <h2 data-i18n="finetune.title">Fine-tune paper origin</h2>
+      <p class="muted" data-i18n="finetune.note">Step the pen tip onto the paper's corner. The position is measured from the origin — type it into a pen's paper origin to come back here with ⇱.</p>
+      <div class="finetune-body">
+        <div class="finetune-cross" role="group" aria-label="Move">
+          <button type="button" class="nudge-btn finetune-btn finetune-up" data-axis="y" data-dir="-1" aria-label="Y −">↑</button>
+          <button type="button" class="nudge-btn finetune-btn finetune-left" data-axis="x" data-dir="-1" aria-label="X −">←</button>
+          <span class="finetune-readout nudge-readout">X <span id="finetune-x-readout">0.0</span><br>Y <span id="finetune-y-readout">0.0</span></span>
+          <button type="button" class="nudge-btn finetune-btn finetune-right" data-axis="x" data-dir="1" aria-label="X +">→</button>
+          <button type="button" class="nudge-btn finetune-btn finetune-down" data-axis="y" data-dir="1" aria-label="Y +">↓</button>
+        </div>
+        <div class="finetune-side">
+          <div class="finetune-steps" role="group" aria-label="mm">
+            <button type="button" class="nudge-btn finetune-step" data-step="0.1" aria-pressed="true">0.1</button>
+            <button type="button" class="nudge-btn finetune-step" data-step="0.5" aria-pressed="false">0.5</button>
+            <button type="button" class="nudge-btn finetune-step" data-step="1" aria-pressed="false">1</button>
+            <span class="muted">mm</span>
+          </div>
+          <div class="finetune-pen">
+            <button type="button" id="finetune-pen-up" class="neutral" data-i18n="controls.pen_up">Pen Up</button>
+            <button type="button" id="finetune-pen-down" class="neutral" data-i18n="controls.pen_down">Pen Down</button>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="finetune-close" class="neutral" data-i18n="common.close">Close</button>
+      </div>
     </div>
   </div>
 

@@ -34,6 +34,8 @@ const jogMoveBtn = $("jog-move-btn");
 const jogShortcutBtn = $("jog-shortcut-btn");
 const jogHomeBtn = $("jog-home-btn");
 const jogParkBtn = $("jog-park-btn");
+const jogFinetuneBtn = $("jog-finetune-btn");
+const finetuneModal = $("finetune-modal");
 const jogOriginBtn = $("jog-origin-btn");
 const calibrationFileRow = $("calibration-file-row");
 const calibrationFileSelect = $("calibration-file-select");
@@ -5265,7 +5267,7 @@ function flashJogResult(btn, ok) {
   }
 }
 
-async function postJog(dx, dy, confirmBelowOrigin) {
+async function postJog(dx, dy, confirmBelowOrigin, btn = jogMoveBtn) {
   try {
     const res = await fetch("/pen/jog", {
       method: "POST",
@@ -5277,16 +5279,18 @@ async function postJog(dx, dy, confirmBelowOrigin) {
       // Not a failure — don't blink the button red for a move the user is
       // about to be asked about; the retry reports its own outcome.
       if (code === "jog_below_origin") {
-        askBelowOrigin(() => postJog(dx, dy, true));
+        askBelowOrigin(() => postJog(dx, dy, true, btn));
         return;
       }
       throw new Error(text);
     }
-    flashJogResult(jogMoveBtn, true);
-    jogXInput.value = "";
-    jogYInput.value = "";
+    flashJogResult(btn, true);
+    if (btn === jogMoveBtn) {
+      jogXInput.value = "";
+      jogYInput.value = "";
+    }
   } catch (e) {
-    flashJogResult(jogMoveBtn, false);
+    flashJogResult(btn, false);
   }
 }
 
@@ -5320,6 +5324,46 @@ jogParkBtn.addEventListener("click", async () => {
     flashJogResult(jogParkBtn, false);
   }
 });
+
+// A small window for putting the pen tip exactly on the paper's corner: an
+// arrow cross (↑ is −Y, toward the bed's top edge) stepping by the chosen
+// 0.1 / 0.5 / 1 mm, and Pen Up / Down to check the tip against the corner.
+// Plain idle jogs — the readout is the same manual offset the bar shows, which
+// is what a pen's paper origin is measured in. Closes itself if the machine
+// stops being idle.
+function closeFinetune() { finetuneModal.hidden = true; }
+jogFinetuneBtn.addEventListener("click", () => { finetuneModal.hidden = false; });
+$("finetune-close").addEventListener("click", closeFinetune);
+finetuneModal.addEventListener("click", (e) => {
+  if (e.target === finetuneModal) closeFinetune();
+});
+let finetuneStep = 0.1;
+finetuneModal.querySelectorAll(".finetune-step").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    finetuneStep = parseFloat(btn.dataset.step);
+    finetuneModal.querySelectorAll(".finetune-step").forEach((b) =>
+      b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+  });
+});
+finetuneModal.querySelectorAll(".finetune-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const step = finetuneStep * parseFloat(btn.dataset.dir);
+    if (btn.dataset.axis === "x") postJog(step, 0, false, btn);
+    else postJog(0, step, false, btn);
+  });
+});
+for (const [id, path] of [["finetune-pen-up", "/pen/up"], ["finetune-pen-down", "/pen/down"]]) {
+  const btn = $(id);
+  btn.addEventListener("click", async () => {
+    try {
+      const res = await fetch(path, { method: "POST" });
+      if (!res.ok) throw new Error(await readErr(res));
+      flashJogResult(btn, true);
+    } catch (e) {
+      flashJogResult(btn, false);
+    }
+  });
+}
 
 jogHomeBtn.addEventListener("click", async () => {
   try {
@@ -5715,9 +5759,13 @@ function applyTopControls() {
   jogShortcutBtn.disabled = jogDisabled;
   jogHomeBtn.disabled = jogDisabled;
   jogParkBtn.disabled = jogDisabled;
+  jogFinetuneBtn.disabled = jogDisabled;
+  if (jogDisabled) closeFinetune();
   jogOriginBtn.disabled = jogDisabled;
   jogXReadout.textContent = (s.manual_origin_offset_x_mm ?? 0).toFixed(1);
   jogYReadout.textContent = (s.manual_origin_offset_y_mm ?? 0).toFixed(1);
+  $("finetune-x-readout").textContent = (s.manual_origin_offset_x_mm ?? 0).toFixed(1);
+  $("finetune-y-readout").textContent = (s.manual_origin_offset_y_mm ?? 0).toFixed(1);
 
   // Pen up/down: only refused while a real plot_run is actively driving the
   // pen (mirrors plot_worker's _current_ad guard) — enabled otherwise,
