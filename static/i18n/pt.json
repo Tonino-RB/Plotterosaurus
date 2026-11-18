@@ -629,7 +629,7 @@
   "a11y.jog_park": "Estacionar no canto oposto",
   "a11y.jog_finetune": "Ajustar com precisão a origem do papel",
   "finetune.title": "Ajustar com precisão a origem do papel",
-  "finetune.note": "Leve a ponta da caneta até o canto do papel. A posição é medida a partir da origem — digite-a na origem do papel de uma caneta para voltar aqui com ⇱.",
+  "finetune.note": "Leve a ponta da caneta, passo a passo, até o canto do papel. A leitura é medida a partir da origem: subtraia dela a origem do papel da máquina e terá o deslocamento de origem desta caneta.",
   "layer_mode.layer": "Camadas",
   "layer_mode.group": "Grupos",
   "layer_mode.pen": "Espessura da caneta",

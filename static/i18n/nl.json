@@ -629,7 +629,7 @@
   "a11y.jog_park": "Parkeren in de tegenoverliggende hoek",
   "a11y.jog_finetune": "Papieroorsprong fijn afstellen",
   "finetune.title": "Papieroorsprong fijn afstellen",
-  "finetune.note": "Breng de penpunt stap voor stap op de hoek van het papier. De positie wordt gemeten vanaf de oorsprong — vul haar in als papieroorsprong van een pen om hier met ⇱ terug te komen.",
+  "finetune.note": "Zet de penpunt stap voor stap op de hoek van het papier. De uitlezing is gemeten vanaf de oorsprong: trek de papieroorsprong van de machine ervan af en je hebt de oorsprongsverschuiving van deze pen.",
   "layer_mode.layer": "Lagen",
   "layer_mode.group": "Groepen",
   "layer_mode.pen": "Penbreedte",

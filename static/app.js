@@ -5359,9 +5359,9 @@ jogParkBtn.addEventListener("click", async () => {
 // A small window for putting the pen tip exactly on the paper's corner: an
 // arrow cross (↑ is −Y, toward the bed's top edge) stepping by the chosen
 // 0.1 / 0.5 / 1 mm, and Pen Up / Down to check the tip against the corner.
-// Plain idle jogs — the readout is the same manual offset the bar shows, which
-// is what a pen's paper origin is measured in. Closes itself if the machine
-// stops being idle.
+// Plain idle jogs — the readout is the same manual offset the bar shows; less
+// the machine's paper origin, it is the pen's origin offset. Closes itself if
+// the machine stops being idle.
 function closeFinetune() { finetuneModal.hidden = true; }
 jogFinetuneBtn.addEventListener("click", () => { finetuneModal.hidden = false; });
 $("finetune-close").addEventListener("click", closeFinetune);

@@ -629,7 +629,7 @@
   "a11y.jog_park": "Aparcar en la esquina opuesta",
   "a11y.jog_finetune": "Ajustar con precisión el origen del papel",
   "finetune.title": "Ajustar con precisión el origen del papel",
-  "finetune.note": "Lleva la punta de la pluma a la esquina del papel. La posición se mide desde el origen: escríbela en el origen del papel de una pluma para volver aquí con ⇱.",
+  "finetune.note": "Lleva la punta de la pluma, paso a paso, a la esquina del papel. La lectura se mide desde el origen: réstale el origen del papel de la máquina y obtendrás el desplazamiento de origen de esta pluma.",
   "layer_mode.layer": "Capas",
   "layer_mode.group": "Grupos",
   "layer_mode.pen": "Grosor de pluma",

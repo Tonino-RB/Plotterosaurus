@@ -629,7 +629,7 @@
   "a11y.jog_park": "Parcheggia nell'angolo opposto",
   "a11y.jog_finetune": "Regola con precisione l'origine del foglio",
   "finetune.title": "Regola con precisione l'origine del foglio",
-  "finetune.note": "Porta la punta della penna sull'angolo del foglio. La posizione è misurata dall'origine — inseriscila nell'origine del foglio di una penna per tornare qui con ⇱.",
+  "finetune.note": "Porta a piccoli passi la punta della penna sull'angolo del foglio. La lettura è misurata dall'origine: sottrai l'origine del foglio della macchina e ottieni lo scostamento d'origine di questa penna.",
   "layer_mode.layer": "Livelli",
   "layer_mode.group": "Gruppi",
   "layer_mode.pen": "Spessore penna",

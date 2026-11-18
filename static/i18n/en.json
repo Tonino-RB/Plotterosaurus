@@ -629,7 +629,7 @@
   "a11y.jog_park": "Park at the far corner",
   "a11y.jog_finetune": "Fine-tune paper origin",
   "finetune.title": "Fine-tune paper origin",
-  "finetune.note": "Step the pen tip onto the paper's corner. The position is measured from the origin — type it into a pen's paper origin to come back here with ⇱.",
+  "finetune.note": "Step the pen tip onto the paper's corner. The readout is measured from the origin: subtract the machine's paper origin from it, and that is this pen's origin offset.",
   "layer_mode.layer": "Layers",
   "layer_mode.group": "Groups",
   "layer_mode.pen": "Pen width",

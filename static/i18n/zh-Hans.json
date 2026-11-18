@@ -629,7 +629,7 @@
   "a11y.jog_park": "停到对角",
   "a11y.jog_finetune": "微调纸张原点",
   "finetune.title": "微调纸张原点",
-  "finetune.note": "将笔尖逐步移到纸张的角上。位置从原点开始测量——将其填入某支笔的纸张原点，即可用 ⇱ 回到这里。",
+  "finetune.note": "逐步把笔尖移到纸张的角上。读数是从原点量起的：减去机器的纸张原点，就是这支笔的原点偏移。",
   "layer_mode.layer": "图层",
   "layer_mode.group": "组",
   "layer_mode.pen": "笔宽",
