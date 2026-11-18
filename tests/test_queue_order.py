@@ -67,3 +67,13 @@ def test_new_job_still_goes_last_among_unfinished_work(queued):
     queued("done.svg", completed=True)
     queued("third.svg")
     assert queued.order() == ["first.svg", "second.svg", "third.svg", "done.svg"]
+
+
+def test_a_completed_job_moved_up_does_not_pull_new_work_ahead(queued):
+    """Plot takes the topmost ready job, so a new one must not jump the queue
+    just because a finished job was dragged to the top."""
+    queued("old-ready.svg")
+    done = queued("done.svg", completed=True)
+    state.move_job(done["job_id"], 0)
+    queued("new.svg")
+    assert queued.order() == ["done.svg", "old-ready.svg", "new.svg"]

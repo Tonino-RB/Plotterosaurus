@@ -393,10 +393,12 @@ def add_job(job: dict) -> dict:
     record = _make_record(job)
     # Above the pile of completed jobs the sink collects at the bottom (see
     # move_job_to_end), so a fresh job is never buried under finished work.
-    _queue.insert(
-        next((i for i, j in enumerate(_queue) if j["status"] == "completed"), len(_queue)),
-        record,
-    )
+    # Only that trailing pile: a completed job dragged up the list is not the
+    # pile, and stopping at it put the new job ahead of older ready work.
+    at = len(_queue)
+    while at > 0 and _queue[at - 1]["status"] == "completed":
+        at -= 1
+    _queue.insert(at, record)
     _persist()
     _broadcast()
     return deepcopy(record)
