@@ -5409,7 +5409,14 @@ jogParkBtn.addEventListener("click", async () => {
 // the machine's paper origin, it is the pen's origin offset. Closes itself if
 // the machine stops being idle.
 function closeFinetune() { finetuneModal.hidden = true; }
-jogFinetuneBtn.addEventListener("click", () => { finetuneModal.hidden = false; });
+jogFinetuneBtn.addEventListener("click", () => {
+  finetuneModal.hidden = false;
+  // Into the window, so the keyboard (and Escape below) is already there.
+  finetuneModal.querySelector(".finetune-step[aria-pressed=\"true\"]").focus();
+});
+finetuneModal.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); closeFinetune(); }
+});
 $("finetune-close").addEventListener("click", closeFinetune);
 finetuneModal.addEventListener("click", (e) => {
   if (e.target === finetuneModal) closeFinetune();
