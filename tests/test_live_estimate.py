@@ -108,3 +108,23 @@ def test_no_recompute_when_the_job_is_not_plotting(plotting_job, recomputes):
     state.update_job(plotting_job, status="awaiting_pen_change")
     plot_worker.set_live_plot_settings(speed_pendown=40)
     assert recomputes == []
+
+
+def test_a_pace_edited_while_paused_is_re_estimated_when_the_pen_moves_again(
+        plotting_job, recomputes):
+    """Nothing to measure at the pause itself, but the remaining time is wrong
+    from then on — so the recompute waits for the next stage (or the resume)."""
+    state.update_job(plotting_job, status="paused")
+    plot_worker.set_live_plot_settings(speed_pendown=40)
+    assert recomputes == []
+    plot_worker._reestimate_if_edited_while_paused(plotting_job)
+    assert recomputes == [plotting_job]
+    plot_worker._reestimate_if_edited_while_paused(plotting_job)
+    assert recomputes == [plotting_job]
+
+
+def test_a_paused_pen_height_edit_does_not_ask_for_a_re_estimate(plotting_job, recomputes):
+    state.update_job(plotting_job, status="paused")
+    plot_worker.set_live_plot_settings(pen_pos_up=70)
+    plot_worker._reestimate_if_edited_while_paused(plotting_job)
+    assert recomputes == []

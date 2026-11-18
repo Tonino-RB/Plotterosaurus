@@ -2000,16 +2000,34 @@ def set_live_plot_settings(speed_pendown: int | None = None, speed_penup: int | 
         return
     if paused:
         _persist_paused_edit(job, updates)
+        # Nothing is moving, so there is no pace to re-measure yet — but the
+        # remaining time is now wrong. Re-estimate once the pen moves again.
+        if any(k in updates for k in _ESTIMATE_KEYS):
+            _reestimate_on_resume.add(job["job_id"])
         return
     global _pending_live_settings
     with _live_settings_lock:
         _pending_live_settings = {**(_pending_live_settings or {}), **updates}
     state.update_job(job["job_id"], **updates)
 
-    if any(k in updates for k in ("speed_pendown", "speed_penup", "acceleration",
-                                  "acceleration_penup", "cornering", "pen_rate_lower",
-                                  "pen_rate_raise", "pen_delay_down", "pen_delay_up")):
+    if any(k in updates for k in _ESTIMATE_KEYS):
         _schedule_live_estimate_recompute(job["job_id"])
+
+
+# The knobs that move the time estimate (pen height does not: preview_runner
+# never sees it).
+_ESTIMATE_KEYS = ("speed_pendown", "speed_penup", "acceleration", "acceleration_penup",
+                  "cornering", "pen_rate_lower", "pen_rate_raise", "pen_delay_down",
+                  "pen_delay_up")
+# Jobs whose pace was edited while paused, re-estimated as their next stage (or
+# the resumed one) starts — see _reestimate_if_edited_while_paused.
+_reestimate_on_resume: set[str] = set()
+
+
+def _reestimate_if_edited_while_paused(job_id: str) -> None:
+    if job_id in _reestimate_on_resume:
+        _reestimate_on_resume.discard(job_id)
+        _schedule_live_estimate_recompute(job_id)
 
 
 def _persist_paused_edit(job: dict, updates: dict) -> None:
@@ -2938,6 +2956,7 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
         _run_crop_to_paper = False
         _undo_origin_nudge()
         _run_pen_offset = (0.0, 0.0)
+        _reestimate_on_resume.discard(job_id)
         _clear_side_action_state()
         if camera.is_recording_job(job_id):
             camera.stop_recording()
@@ -3069,6 +3088,7 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                                **stage_overrides)
         if job is None:
             return  # job was deleted out from under this run
+        _reestimate_if_edited_while_paused(job_id)
 
         try:
             stopped, output_svg = _run_stage(current_svg, mode, job)
