@@ -1156,6 +1156,11 @@ def ink_rect_doc_mm(svg_path: Path,
     return xmin, ymin, xmax, ymax
 
 
+# Far beyond any real read (a large drawing takes about a minute on a Pi), so
+# hitting it means the read is stuck, not slow.
+MEASURE_TIMEOUT_S = 600.0
+
+
 def measure_layers(svg_path: Path) -> dict[int, dict]:
     """Every layer's ink bounding box and pen-down path length, in document mm,
     keyed by layer index — one vpype read of the whole document, versus one per
@@ -1178,10 +1183,16 @@ def measure_layers(svg_path: Path) -> dict[int, dict]:
     because this is the one parse long enough to stutter a running plot through
     the GIL (see app/workload.py).
     """
-    proc = subprocess.run(
-        [sys.executable, "-m", "app.measure_runner", str(svg_path.resolve())],
-        cwd=Path(__file__).parent.parent, capture_output=True, text=True,
-    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "app.measure_runner", str(svg_path.resolve())],
+            cwd=Path(__file__).parent.parent, capture_output=True, text=True,
+            timeout=MEASURE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        # A read that never ends would otherwise hold the ink cache's worker,
+        # and with it every Plot waiting on this drawing's measurement, forever.
+        raise RuntimeError(f"measuring {svg_path.name} took over {MEASURE_TIMEOUT_S:g}s")
     if proc.returncode != 0:
         lines = proc.stderr.strip().splitlines()
         raise RuntimeError(lines[-1] if lines else f"rc={proc.returncode}")

@@ -226,3 +226,12 @@ def test_run_background_reraises_and_leaves_no_niced_thread_behind():
         workload.run_background(lambda: (_ for _ in ()).throw(ValueError("boom")))
     assert os.getpriority(os.PRIO_PROCESS, 0) == before
     assert not workload.busy()
+
+
+def test_a_measurement_that_never_ends_is_given_up_on(tmp_path, monkeypatch):
+    """A stuck read must fail, not hold the ink cache's worker (and every Plot
+    waiting on it) forever."""
+    (tmp_path / "x.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    monkeypatch.setattr(svg_utils, "MEASURE_TIMEOUT_S", 0.01)
+    with pytest.raises(RuntimeError, match="took over"):
+        svg_utils.measure_layers(tmp_path / "x.svg")
