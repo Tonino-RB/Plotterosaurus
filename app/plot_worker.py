@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import json
 import logging
@@ -858,7 +859,7 @@ def _run_preview(preview_svg_path: Path, job: dict,
 
 def _apply_line_order(placed: Path, job: dict, stage_id: str,
                       cancel_event: threading.Event | None = None,
-                      crop: bool = False) -> None:
+                      crop: bool = False, serialize: bool = True) -> None:
     """Re-order ``placed`` — a transform_to_paper output — in place, per the job's
     line_order (see app/line_order.py). Raises if the sort failed or was killed.
 
@@ -873,6 +874,11 @@ def _apply_line_order(placed: Path, job: dict, stage_id: str,
 
     ``crop`` also cuts every line at the paper edge in the same vpype read —
     see _run_crop_to_paper — and runs even with line order off.
+
+    ``serialize=False`` is for the plot worker's own stages: it skips the
+    preview lock, which the plan queue holds for minutes at a time estimating
+    other ready jobs, so a stage never waits on someone else's estimate before
+    the pen can move. Such a sort is killed through cancel_event alone.
     """
     global _preview_proc
     mode = job.get("line_order", "off")
@@ -886,10 +892,11 @@ def _apply_line_order(placed: Path, job: dict, stage_id: str,
     if not ordered.exists():
         args = [sys.executable, "-m", "app.line_order",
                 str(placed), str(ordered), mode, str(band_mm)] + (["crop"] if crop else [])
-        with _preview_lock:
+        with (_preview_lock if serialize else contextlib.nullcontext()):
             proc = subprocess.Popen(args, cwd=Path(__file__).parent.parent,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            _preview_proc = proc
+            if serialize:
+                _preview_proc = proc
             try:
                 while True:
                     try:
@@ -899,7 +906,8 @@ def _apply_line_order(placed: Path, job: dict, stage_id: str,
                         if cancel_event is not None and cancel_event.is_set():
                             proc.terminate()
             finally:
-                _preview_proc = None
+                if serialize:
+                    _preview_proc = None
         if proc.returncode != 0:
             raise RuntimeError(f"line order failed: {stderr.strip()[-500:]}")
         for old in placed.parent.glob(f"{prefix}*.svg"):
@@ -3041,9 +3049,21 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                 )
                 # On the page as placed, not as the skew correction commands it:
                 # that shear is the machine's defect, not where the ink lands.
-                _apply_line_order(current_svg, job,
-                                  "-".join(str(n) for n in stage["layer_indices"]),
-                                  crop=_run_crop_to_paper)
+                # It can take a while on a Pi, and the job still reads as
+                # ready / at a pen change meanwhile, so say what it is doing;
+                # _cancel_flag kills it (see the cancel check below).
+                sorting = job.get("line_order", "off") != "off" or _run_crop_to_paper
+                prior_plan_status = job.get("plan_status")
+                if sorting:
+                    state.update_job(job_id, plan_status="preparing")
+                try:
+                    _apply_line_order(current_svg, job,
+                                      "-".join(str(n) for n in stage["layer_indices"]),
+                                      cancel_event=_cancel_flag, crop=_run_crop_to_paper,
+                                      serialize=False)
+                finally:
+                    if sorting:
+                        state.update_job(job_id, plan_status=prior_plan_status)
                 stage_machine = config.active_machine()
                 axis_skew.apply_axis_skew(
                     current_svg, stage_machine["skew_deg"],
@@ -3062,6 +3082,23 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                       "may be malformed. Nothing was sent to the plotter.",
                       "layer_prepare_failed", resume_path=None)
                 return
+            # A Cancel pressed while the stage was being prepared — after
+            # Continue, or on the plan-cache path where the job still reads
+            # "ready" — only set the flag: nothing between here and the plot
+            # looks at it again, so without this the whole stage was drawn.
+            # Nothing has moved yet, so there is nothing to home.
+            if _cancel_flag.is_set():
+                _cancel_flag.clear()
+                state.update_job(job_id, status="cancelled", resume_path=None)
+                return
+            # Re-read before seeding: the render can take a while, and a knob
+            # edited at the pause meanwhile was written onto this stage (see
+            # _persist_paused_edit) — the snapshot from the top of the loop
+            # would seed the pen's old values over it.
+            job = state.get_job(job_id)
+            if job is None:
+                return
+            stage = job["stages"][i]
             stage_overrides = _stage_overrides(stage)
             try:
                 _apply_stage_pen_offset(job, stage)

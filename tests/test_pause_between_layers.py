@@ -305,3 +305,70 @@ def test_a_calibration_plot_leaves_the_job_where_it_was(paused_job):
     after = state.get_job(job_id)
     assert after["status"] == "awaiting_pen_change"
     assert after.get("current_stage_index", 0) == before
+
+
+# Preparing the next stage ---------------------------------------------------
+#
+# After Continue the job still reads awaiting_pen_change while the next stage
+# is rendered, and with a line order (or a skewed machine's crop) that render
+# is a vpype read that takes a while on a Pi.
+
+def _run_last_stage(paused_job, monkeypatch, during_sort):
+    """Run the loop from the second (last) stage, as just after a Continue,
+    with `during_sort` called while that stage is being prepared. Returns the
+    jobs _run_stage was handed."""
+    stages = [{"layer_indices": [0], "labels": ["a"], "status": "done"},
+              {"layer_indices": [1], "labels": ["b"], "status": "pending",
+               "speed_pendown": 40}]
+    job_id = paused_job["job_id"]
+    state.update_job(job_id, stages=stages, current_stage_index=1,
+                     line_order="nearest", plan_status="ready")
+    for name in ("filter_to_layers", "transform_to_paper"):
+        monkeypatch.setattr(plot_worker.svg_utils, name, lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker.axis_skew, "apply_axis_skew", lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker, "_apply_line_order",
+                        lambda *a, **k: during_sort(job_id, k))
+    plotted = []
+    monkeypatch.setattr(plot_worker, "_run_stage",
+                        lambda svg, mode, job: plotted.append(dict(job))
+                        or (plot_worker.STOPPED_COMPLETED, ""))
+    plot_worker._cancel_flag.clear()
+    try:
+        plot_worker._run_staged_loop_impl(job_id, plot_worker.Path("unused.svg"), "plot")
+    finally:
+        plot_worker._cancel_flag.clear()
+    return plotted
+
+
+def test_a_cancel_while_the_next_stage_is_prepared_plots_nothing(paused_job, monkeypatch):
+    def cancel_meanwhile(job_id, kwargs):
+        # What cancel_active does at a pen change: the flag, and nothing that
+        # stops a stage that has not started yet.
+        plot_worker._cancel_flag.set()
+    plotted = _run_last_stage(paused_job, monkeypatch, cancel_meanwhile)
+    assert plotted == []
+    assert state.get_job(paused_job["job_id"])["status"] == "cancelled"
+
+
+def test_the_plot_sort_is_killable_and_does_not_queue_behind_estimates(paused_job, monkeypatch):
+    seen = {}
+    _run_last_stage(paused_job, monkeypatch, lambda job_id, kwargs: seen.update(kwargs))
+    assert seen["cancel_event"] is plot_worker._cancel_flag
+    assert seen["serialize"] is False
+
+
+def test_the_card_hears_that_the_stage_is_being_prepared(paused_job, monkeypatch):
+    during = []
+    _run_last_stage(paused_job, monkeypatch,
+                    lambda job_id, kwargs: during.append(state.get_job(job_id)["plan_status"]))
+    assert during == ["preparing"]
+    assert state.get_job(paused_job["job_id"])["plan_status"] == "ready"
+
+
+def test_a_knob_edited_while_the_stage_is_prepared_is_not_reseeded_away(paused_job, monkeypatch):
+    """The stage's pen says 40. An edit to 11 made at the pause after Continue,
+    while the stage is still rendering, is the one that draws."""
+    plotted = _run_last_stage(
+        paused_job, monkeypatch,
+        lambda job_id, kwargs: plot_worker.set_live_plot_settings(speed_pendown=11))
+    assert [j["speed_pendown"] for j in plotted] == [11]

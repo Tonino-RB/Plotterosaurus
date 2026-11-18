@@ -1730,6 +1730,9 @@ function previewStatusKey(job, ctx) {
   // is cold (a restart empties it). The job still reads "ready" throughout,
   // so this is the only thing that names it.
   if (job.plan_status === "measuring") return "preview.status.measuring";
+  // The plot worker sorting the stage it is about to draw (line order, or a
+  // skewed machine's crop) — a vpype read that can take a while on a Pi.
+  if (job.plan_status === "preparing") return "preview.status.preparing";
   if (job.optimize_svg && svgInfo) {
     if (svgInfo.status === "optimizing") return "preview.status.optimizing";
     if (svgInfo.status === "pending") return "preview.status.queued_optimize";
@@ -5943,12 +5946,15 @@ function applyTopControls() {
     statusEl.className = `status ${status}`;
     let msg = "";
     if (active.error) msg = t("msg.error_prefix", { error: jobErrorText(active) });
+    // Ahead of the pen-change wording: after Continue the job still reads
+    // awaiting_pen_change while the next layer is being prepared.
+    else if (active.plan_status === "preparing") msg = t("msg.preparing_layer");
     else if (status === "awaiting_pen_change") msg = penChangeMessage(active);
     else if (status === "awaiting_optimize") msg = t("msg.awaiting_optimize");
     else if (status === "optimizing") msg = t("msg.optimizing");
     topMessage.textContent = msg;
     topMessage.className = active.error ? "error"
-      : status === "awaiting_pen_change" ? "attn" : "muted";
+      : status === "awaiting_pen_change" && active.plan_status !== "preparing" ? "attn" : "muted";
   }
 
   // Shutdown button: disabled while the worker is busy so the Pi can't be
