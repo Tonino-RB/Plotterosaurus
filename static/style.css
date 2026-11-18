@@ -683,12 +683,20 @@ h2 { font-size: 1rem; margin: 0 0 0.5rem 0; color: var(--text-soft); }
    line up whether the number is one or two digits. */
 .layer-vpype-id { flex: 0 0 auto; min-width: 1.25rem; text-align: right;
   color: var(--text-faint); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-/* Per-layer pen picker — sits directly left of the stroke width it fills in. */
-.layer-pen-select {
-  flex: 0 1 auto; max-width: 7rem; font: inherit; font-size: 0.8rem;
-  padding: 0.15rem 0.25rem; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--surface); color: var(--text);
+/* Per-layer pen button — sits directly left of the stroke width it fills in,
+   and opens the pen picker. */
+.layer-pen-btn {
+  flex: 0 1 auto; max-width: 11rem; min-width: 0; display: inline-flex; align-items: center;
+  gap: 0.3rem; font: inherit; font-size: 0.8rem; padding: 0.15rem 0.4rem;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: var(--surface); color: var(--text); cursor: pointer;
 }
+.layer-pen-btn:hover { border-color: var(--accent); }
+.layer-pen-btn.unset { color: var(--text-faint); }
+.layer-pen-btn-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The colour is what tells two pens of one family apart, so the family name is
+   the part that gives way. */
+.layer-pen-btn-variant { flex: 0 0 auto; white-space: nowrap; }
 /* Per-layer stroke width, in mm. */
 .layer-stroke-width-wrap { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 0.15rem; }
 .layer-stroke-width {
@@ -876,6 +884,63 @@ label.inline-check input[type="checkbox"] { margin: 0; }
 
 /* Spacing between inline checks inside a section */
 .card-section-body .inline-check { margin: 0 0 0.5rem 0; }
+/* A pen's ink, as a dot. Hollow when the pen leaves the layer's colour alone. */
+.pen-dot {
+  flex: 0 0 auto; width: 0.75rem; height: 0.75rem; border-radius: 50%;
+  border: 1px solid var(--border-dark); display: inline-block;
+}
+.pen-dot.none { background: transparent; border-style: dashed; }
+.pp-meta { flex: 0 0 auto; color: var(--text-faint); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.pp-empty { padding: 0.5rem 0.25rem; list-style: none; }
+
+/* Pen library editor (Pen and Colors modal). */
+.penlib-toolbar { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.penlib-toolbar input[type="search"] { flex: 1 1 10rem; min-width: 0; }
+.penlib-toolbar button, .penlib-io button { padding: 0.4rem 0.7rem; }
+.penlib-list {
+  list-style: none; margin: 0; padding: 0.2rem; max-height: 13rem; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface-alt);
+}
+.penlib-row {
+  width: 100%; display: flex; align-items: center; gap: 0.5rem; text-align: left;
+  font: inherit; padding: 0.35rem 0.5rem; border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--text); cursor: pointer;
+}
+.penlib-row:hover { background: var(--surface); }
+.penlib-row.active { background: var(--accent-wash); border-color: var(--accent); }
+.penlib-row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.penlib-row-dots { flex: 0 1 auto; display: inline-flex; gap: 0.15rem; flex-wrap: wrap; justify-content: flex-end; }
+.penlib-io { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; margin: 0.4rem 0 0.8rem; }
+.penlib-variants { list-style: none; margin: 0.3rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.penlib-variant { display: flex; align-items: center; gap: 0.4rem; }
+.penlib-variant .pv-name { flex: 1 1 auto; min-width: 0; }
+.penlib-variant input[type="color"]:disabled { opacity: 0.4; }
+.pv-fav, .pp-fav { color: var(--text-faint); font-size: 1.05rem; line-height: 1; }
+.pv-fav.on, .pp-fav.on { color: var(--accent); }
+.penlib-variant-add { padding: 0.3rem 0.7rem; }
+
+/* Pen picker (a layer row's pen button). */
+.pen-picker-card { width: min(34rem, 92vw); min-width: 0; }
+.pen-picker-search { width: 100%; box-sizing: border-box; margin-bottom: 0.6rem; flex-shrink: 0; }
+.pp-family { margin-bottom: 0.6rem; }
+.pp-family-head {
+  display: flex; align-items: baseline; gap: 0.5rem; justify-content: space-between;
+  font-weight: 600; font-size: 0.85rem; color: var(--text-soft); margin: 0.2rem 0 0.25rem;
+}
+.pp-options { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.3rem; }
+.pp-option {
+  display: inline-flex; align-items: stretch; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--surface); max-width: 100%;
+}
+.pp-option.current { border-color: var(--accent); background: var(--accent-wash); }
+.pp-pick {
+  display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; font: inherit;
+  padding: 0.35rem 0.5rem; border: 0; background: transparent; color: var(--text); cursor: pointer;
+}
+.pp-pick:hover { color: var(--accent-dark); }
+.pp-name { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-pick .pp-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-fav { border: 0; background: transparent; padding: 0 0.45rem; cursor: pointer; }
 .card-section-body .inline-check:last-child { margin-bottom: 0; }
 .margin-grid {
   display: grid;
@@ -1002,7 +1067,8 @@ label.inline-check input[type="checkbox"] { margin: 0; }
 .field .field-label { margin-bottom: 0.25rem; }
 /* Space stacked pickers within the Language & Units section. */
 [data-section="localization"] .card-section-body .field + .field { margin-top: 0.75rem; }
-.field select, .field input, .margin-grid input, .slider-row input[type="number"] {
+.field select, .field input, .margin-grid input, .slider-row input[type="number"],
+.penlib-toolbar input[type="search"], .pen-picker-search, .penlib-variant .pv-name {
   padding: 0 0.6rem;
   height: 2.35rem;
   border: 1px solid var(--border);

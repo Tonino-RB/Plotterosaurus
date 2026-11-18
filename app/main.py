@@ -1261,18 +1261,34 @@ class MoveRequest(BaseModel):
     new_index: int = Field(..., ge=0)
 
 
-class PenProfile(BaseModel):
-    """One entry in the pen library (config.PENS). `id` is absent for a pen
-    the UI has just added; config assigns one (see config._normalize_pen).
-    Deliberately carries no colour — see app.layer_selections' pen_id for how
-    a job actually applies one to a layer.
+class PenVariant(BaseModel):
+    """One colour of a pen family. A layer's pen_id names one of these.
+    color is optional (#rrggbb): applying the pen paints its layer that
+    colour, which the layer's own colour picker can still override."""
+    id: str | None = None
+    name: str = Field("", max_length=60)
+    color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    favorite: bool = False
 
-    stroke_width_mm is the one optional field: omitted, a pen covers a whole
+
+class PenProfile(BaseModel):
+    """One entry in the pen library (config.PENS): a pen family — one pen
+    model and every setting it plots with — and its colour `variants`. `id`
+    is absent for a family the UI has just added; config assigns one (see
+    config._normalize_pen_family). See app.layer_selections' pen_id for how a
+    job actually applies a variant to a layer.
+
+    A record without `variants` is the older flat pen (with its own `color`);
+    it is accepted and becomes a family of one.
+
+    stroke_width_mm is optional: omitted, a pen covers a whole
     family (same speed/accel/etc, different nibs) and leaves whatever width a
     layer already has alone when applied, instead of forcing one."""
     id: str | None = None
     name: str = Field(..., min_length=1, max_length=60)
     stroke_width_mm: float | None = Field(None, gt=0)
+    color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    variants: list[PenVariant] | None = None
     speed_pendown: int = Field(..., ge=1, le=110)
     speed_penup: int = Field(..., ge=1, le=110)
     acceleration: int = Field(..., ge=1, le=100)

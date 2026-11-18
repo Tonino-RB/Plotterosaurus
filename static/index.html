@@ -663,6 +663,19 @@
     </div>
   </div>
 
+  <div id="pen-picker-modal" class="modal" hidden>
+    <div class="modal-card scrollable pen-picker-card" role="dialog" aria-modal="true" aria-labelledby="pen-picker-title">
+      <h2 id="pen-picker-title" data-i18n="pen_picker.title">Choose a pen</h2>
+      <input type="search" id="pen-picker-search" class="pen-picker-search" data-i18n-placeholder="settings.pens.search_placeholder" placeholder="Search pens…" />
+      <div class="modal-body" id="pen-picker-list"></div>
+      <div class="actions">
+        <button type="button" id="pen-picker-manage" class="neutral" data-i18n="pen_picker.manage">Manage pens…</button>
+        <button type="button" id="pen-picker-none" class="neutral" data-i18n="settings.pens.no_pen">No pen</button>
+        <button type="button" id="pen-picker-cancel" class="neutral" data-i18n="common.cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div id="pen-settings-modal" class="modal" hidden>
     <div class="modal-card scrollable">
       <h2 data-i18n="settings.pens.title">Pen and Colors</h2>
@@ -674,26 +687,32 @@
           <span class="card-section-caret" aria-hidden="true">▼</span>
         </header>
         <div class="card-section-body">
-          <p class="muted" data-i18n="settings.pens.note">Named presets for a physical pen — stroke width plus every plotting parameter below. No colour is stored on a pen; assign one to a layer from the layer panel.</p>
-          <div class="machine-picker">
-            <label class="field">
-              <span class="field-label" data-i18n="settings.pens.active_label">Pen</span>
-              <select id="settings-penlib-select"></select>
-            </label>
-            <div class="machine-picker-actions">
-              <button type="button" id="settings-penlib-add" class="neutral" data-i18n="settings.pens.add">Add</button>
-              <button type="button" id="settings-penlib-delete" class="neutral" data-i18n="settings.pens.delete">Delete</button>
-            </div>
+          <p class="muted" data-i18n="settings.pens.note">One entry per pen model — stroke width, origin offset and every plotting parameter below — with the colours you own of it underneath. Pick one from a layer's pen button.</p>
+          <div class="penlib-toolbar">
+            <input type="search" id="settings-penlib-search" data-i18n-placeholder="settings.pens.search_placeholder" placeholder="Search pens…" />
+            <button type="button" id="settings-penlib-add" class="neutral" data-i18n="settings.pens.add">New pen</button>
+            <button type="button" id="settings-penlib-delete" class="neutral" data-i18n="settings.pens.delete">Delete</button>
+          </div>
+          <ul id="settings-penlib-list" class="penlib-list" role="listbox" data-i18n-aria-label="settings.pens.pens_title"></ul>
+          <div class="penlib-io">
+            <button type="button" id="settings-penlib-import" class="neutral" data-i18n="settings.pens.import">Import…</button>
+            <button type="button" id="settings-penlib-export" class="neutral" data-i18n="settings.pens.export">Export</button>
+            <input type="file" id="settings-penlib-import-file" accept=".json,application/json" hidden />
+            <span id="settings-penlib-io-message" class="muted"></span>
           </div>
           <label class="field">
             <span class="field-label" data-i18n="settings.pens.name_label">Name</span>
-            <input type="text" id="settings-penlib-name" maxlength="60" data-i18n-placeholder="settings.pens.name_placeholder" placeholder="Micron 05" />
+            <input type="text" id="settings-penlib-name" maxlength="60" data-i18n-placeholder="settings.pens.name_placeholder" placeholder="Sakura Pigma Micron 05" />
           </label>
           <label class="field">
             <span class="field-label" data-i18n="settings.pens.stroke_width_label">Stroke width (mm)</span>
             <input type="number" id="settings-penlib-stroke-width" min="0.01" step="0.05" placeholder="0.3" />
           </label>
           <p class="muted" data-i18n="settings.pens.stroke_width_note">Leave blank to keep whatever width each layer already has — one preset can then cover a whole family of pens with different nib widths.</p>
+          <span class="field-label" data-i18n="settings.pens.variants_label">Colours</span>
+          <ul id="settings-penlib-variants" class="penlib-variants"></ul>
+          <button type="button" id="settings-penlib-variant-add" class="neutral penlib-variant-add" data-i18n="settings.pens.variant_add">＋ Add colour</button>
+          <p class="muted" data-i18n="settings.pens.variants_note">Each colour is its own choice in the pen picker and shares every setting of this pen. Applying one paints its layer that colour, which the layer's colour button can still override; untick the colour to leave the layer's own alone. ★ puts it in Favourites.</p>
           <div class="slider-stack">
             <div class="slider-pair">
               <label class="field slider">

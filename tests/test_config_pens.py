@@ -1,6 +1,6 @@
 """config._normalize_pen: validation and clamping for one entry in the pen
-library (config.PENS) — a named stroke-width + job-control preset, no
-colour. Exercises the pure normalizer directly rather than config.update(),
+library (config.PENS) — a named stroke-width + job-control preset with an
+optional colour. Exercises the pure normalizer directly rather than config.update(),
 since config.CONFIG_PATH is the repo's real config.json and is never
 sandboxed for tests (see test_config_machine_skew.py, which this mirrors).
 """
@@ -89,3 +89,13 @@ _RAW = {
     "pen_pos_down": 30, "pen_rate_lower": 50, "pen_rate_raise": 75,
     "pen_delay_down": 0, "pen_delay_up": 0,
 }
+
+
+def test_colour_is_optional_and_normalized_to_lowercase_hex():
+    def colour(c):
+        return config._normalize_variant({"color": c}, set())["color"]
+    assert colour(None) is None
+    assert colour("#1A2B3C") == "#1a2b3c"
+    # unreadable means "no colour", not a rejected variant
+    for bad in ("", "red", "#123", "#12345678"):
+        assert colour(bad) is None

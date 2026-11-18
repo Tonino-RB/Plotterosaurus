@@ -449,9 +449,9 @@ let appSettings = {
   optimize_expert_3_cmd_default: "",
   // User-curated palette for the layer-colour popover (array of "#rrggbb").
   saved_pen_colors: [],
-  // The pen library (config.PENS) — named stroke-width + job-control presets,
-  // no colour. Populated from the Pen and Colors panel; read by the layer
-  // panel's per-layer pen dropdown.
+  // The pen library (config.PENS) — pen families (stroke width + job-control
+  // presets) with their colour variants. Populated from the Pen and Colors
+  // panel; read by the layer panel's pen picker (see penById).
   pens: [],
   display_unit: null,
   units_mode: "axidraw",
@@ -3874,13 +3874,70 @@ const PEN_OVERRIDE_KEYS = ["speed_pendown", "speed_penup", "acceleration",
   "acceleration_penup", "cornering", "pen_pos_up", "pen_pos_down",
   "pen_rate_lower", "pen_rate_raise", "pen_delay_down", "pen_delay_up"];
 
-function penOptionsHtml(selectedPenId) {
-  const opts = [`<option value=""${selectedPenId ? "" : " selected"}>${escapeHtml(t("settings.pens.no_pen"))}</option>`];
-  for (const pen of (appSettings.pens || [])) {
-    const sel = pen.id === selectedPenId ? " selected" : "";
-    opts.push(`<option value="${escapeHtml(pen.id)}"${sel}>${escapeHtml(pen.name || t("settings.pens.unnamed"))}</option>`);
+// The pen library (appSettings.pens, config.PENS) is a list of families —
+// one per pen model, carrying every setting — each with one or more colour
+// variants. A layer names a variant by pen_id. penById flattens a variant and
+// its family into the one record applyPenToLayer reads, the same shape
+// config.pen_by_id gives the worker.
+function penVariantName(family, variant) {
+  return variant.name ? `${family.name} · ${variant.name}` : family.name;
+}
+
+function flatPen(family, variant) {
+  const { variants, id, ...settings } = family;
+  return { ...settings, id: variant.id, family_id: id,
+           name: penVariantName(family, variant), color: variant.color || null };
+}
+
+function penById(penId) {
+  if (!penId) return null;
+  for (const family of appSettings.pens || []) {
+    const v = (family.variants || []).find((x) => x.id === penId);
+    if (v) return flatPen(family, v);
   }
-  return opts.join("");
+  return null;
+}
+
+// Families alphabetically (numbers in names compare as numbers, so 0.3 sorts
+// before 1.0), so a long library reads like an index rather than in the order
+// pens happened to be added.
+function sortedPenFamilies(families) {
+  return [...families].sort((a, b) => (a.name || "").localeCompare(
+    b.name || "", undefined, { sensitivity: "base", numeric: true }));
+}
+
+// The colours of a family a search keeps: every word has to appear in the
+// family's name or the colour's, so "micron red" finds "Micron 05 · Red".
+function penMatchingVariants(family, query) {
+  const words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
+  return (family.variants || []).filter((v) => {
+    const hay = `${family.name || ""} ${v.name || ""}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+function penDot(color) {
+  return color
+    ? `<span class="pen-dot" style="background:${escapeHtml(color)}"></span>`
+    : `<span class="pen-dot none"></span>`;
+}
+
+function penWidthLabel(family) {
+  return family.stroke_width_mm != null ? `${Math.round(family.stroke_width_mm * 1000) / 1000} mm` : "";
+}
+
+// A layer row's pen button: the pen's colour and name, or "No pen". A pen
+// since deleted from the library still shows the name it was applied under.
+// The colour's name sits apart so a narrow button cuts the family's instead.
+function layerPenButtonHtml(sel) {
+  const pen = penById(sel.pen_id);
+  const name = pen ? pen.name : (sel.pen_id && sel.pen_name) || t("settings.pens.no_pen");
+  const split = name.lastIndexOf(" · ");
+  const label = t("a11y.layer_pen_select");
+  return `<button type="button" class="layer-pen-btn${sel.pen_id ? "" : " unset"}" data-index="${sel.index}" title="${escapeHtml(label)}: ${escapeHtml(name)}" aria-label="${escapeHtml(label)}: ${escapeHtml(name)}">${
+    sel.pen_id ? penDot(pen && pen.color) : ""}${split < 0
+    ? `<span class="layer-pen-btn-name">${escapeHtml(name)}</span>`
+    : `<span class="layer-pen-btn-name">${escapeHtml(name.slice(0, split))}</span><span class="layer-pen-btn-variant">· ${escapeHtml(name.slice(split + 3))}</span>`}</button>`;
 }
 
 function renderLayers(card, job) {
@@ -3894,13 +3951,11 @@ function renderLayers(card, job) {
   // Same for an open colour popover: rebuilding the list detaches the swatch
   // button it is anchored to. closeLayerColorPopover re-renders on the way out.
   if (openColorPopover && openColorPopover.cardId === card.dataset.id) return;
-  // And for a pen dropdown or width box in use. The optimize and plan queues
-  // broadcast as they work, so while the system calculates a rebuild closes
-  // an open dropdown before a pen can be picked and wipes a half-typed width.
-  // Focus is the only sign of an open native <select> a page can read. The
-  // next broadcast after focus leaves redraws the row.
+  // And for a width box in use. The optimize and plan queues broadcast as
+  // they work, so while the system calculates a rebuild would wipe a
+  // half-typed width. The next broadcast after focus leaves redraws the row.
   const inUse = document.activeElement;
-  if (ul.contains(inUse) && inUse.matches(".layer-pen-select, .layer-stroke-width")) return;
+  if (ul.contains(inUse) && inUse.matches(".layer-stroke-width")) return;
   // Layer entries carry their own metadata (label, type) plus an optional
   // `selected` flag; entries with selected===false stay in the list so the
   // metadata is preserved across toggles. The array order IS the plot/
@@ -3942,7 +3997,7 @@ function renderLayers(card, job) {
       <span class="layer-vpype-id" title="${t("a11y.layer_vpype_id")}" data-i18n-title="a11y.layer_vpype_id">${escapeHtml(String(vpypeId))}</span>
       <input type="checkbox" data-index="${sel.index}" ${checked ? "checked" : ""} aria-label="${escapeHtml(t("a11y.toggle_layer", { name: displayLabel }))}" />
       <button type="button" class="layer-swatch-btn" data-index="${sel.index}" title="${t("a11y.edit_layer_color")}" data-i18n-title="a11y.edit_layer_color">${swatch}</button>
-      <select class="layer-pen-select" data-index="${sel.index}" title="${t("a11y.layer_pen_select")}" data-i18n-title="a11y.layer_pen_select" aria-label="${escapeHtml(t("a11y.layer_pen_select"))}">${penOptionsHtml(sel.pen_id)}</select>
+      ${layerPenButtonHtml(sel)}
       <span class="layer-stroke-width-wrap" title="${t("a11y.layer_stroke_width")}" data-i18n-title="a11y.layer_stroke_width">
         <input type="number" class="layer-stroke-width" data-index="${sel.index}" min="0" step="0.05" inputmode="decimal" value="${widthVal}" aria-label="${t("a11y.layer_stroke_width")}" />
         <span class="layer-sw-unit">mm</span>
@@ -3967,13 +4022,6 @@ function renderLayers(card, job) {
         const mm = raw === "" ? null : Math.max(0, parseFloat(raw));
         if (raw !== "" && !isFinite(mm)) return;
         upsertLayerStyle(card, idx, { stroke_width_mm: mm });
-        return;
-      }
-      if (e.target && e.target.classList.contains("layer-pen-select")) {
-        // Let go of the row first: a focused dropdown holds off the redraw
-        // applyPenToLayer is about to ask for (see renderLayers).
-        e.target.blur();
-        applyPenToLayer(card, parseInt(e.target.dataset.index), e.target.value || null);
         return;
       }
       const cur = serverState.queue.find((j) => j.job_id === card.dataset.id);
@@ -4022,6 +4070,12 @@ function renderLayers(card, job) {
       if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
     });
     ul.addEventListener("click", (e) => {
+      const penBtn = e.target.closest(".layer-pen-btn");
+      if (penBtn) {
+        e.preventDefault();
+        openPenPicker(card, parseInt(penBtn.dataset.index));
+        return;
+      }
       const swatchBtn = e.target.closest(".layer-swatch-btn");
       if (swatchBtn) {
         e.preventDefault();
@@ -4120,9 +4174,16 @@ function moveLayer(card, layerIndex, delta) {
 function applyPenToLayer(card, index, penId) {
   const job = serverState.queue.find((j) => j.job_id === card.dataset.id);
   if (!job) return;
-  const pen = penId ? (appSettings.pens || []).find((p) => p.id === penId) : null;
-  if (pen && pen.stroke_width_mm != null) {
-    upsertLayerStyle(card, index, { stroke_width_mm: pen.stroke_width_mm });
+  const pen = penById(penId);
+  // The pen's width and colour land on the layer once, at the moment it is
+  // applied; the layer's own width box and colour button still override them
+  // afterwards, and a pen without one leaves the layer's alone.
+  if (pen && (pen.stroke_width_mm != null || pen.color)) {
+    const style = {};
+    if (pen.stroke_width_mm != null) style.stroke_width_mm = pen.stroke_width_mm;
+    if (pen.color) style.stroke = pen.color;
+    upsertLayerStyle(card, index, style);
+    if (pen.color) recolorLayerSwatch(card, index, pen.color);
   }
   const layers = (job.layer_selections || []).map((s) => {
     if (s.index !== index) return s;
@@ -4144,6 +4205,143 @@ function applyPenToLayer(card, index, penId) {
   queueCardUpdate(card, { layer_selections: layers });
   syncFirstLayerPenToJobControls(card, updated);
 }
+
+// ───── Pen picker: what a layer row's pen button opens ─────────────────────
+//
+// Favourites first, then every family alphabetically with its colours; the
+// search box narrows both. Picking applies straight away (applyPenToLayer);
+// a ★ persists at once, like a saved swatch, not on a Save.
+const penPickerModal = $("pen-picker-modal");
+const penPickerSearch = $("pen-picker-search");
+const penPickerList = $("pen-picker-list");
+const penPickerNone = $("pen-picker-none");
+let penPickerTarget = null;   // { card, index } of the layer being set
+
+function penPickerCurrentId() {
+  if (!penPickerTarget) return null;
+  const job = serverState.queue.find((j) => j.job_id === penPickerTarget.card.dataset.id);
+  const sel = ((job && job.layer_selections) || []).find((s) => s.index === penPickerTarget.index);
+  return (sel && sel.pen_id) || null;
+}
+
+function penPickerOptionHtml(variant, label, meta, currentId) {
+  const fav = t("settings.pens.favorite");
+  return `<div class="pp-option${variant.id === currentId ? " current" : ""}">
+    <button type="button" class="pp-pick" data-id="${escapeHtml(variant.id)}">${penDot(variant.color)}<span class="pp-name">${escapeHtml(label)}</span>${
+      meta ? `<span class="pp-meta">${escapeHtml(meta)}</span>` : ""}</button>
+    <button type="button" class="pp-fav${variant.favorite ? " on" : ""}" data-id="${escapeHtml(variant.id)}" aria-pressed="${!!variant.favorite}" title="${escapeHtml(fav)}" aria-label="${escapeHtml(fav)}">${variant.favorite ? "★" : "☆"}</button>
+  </div>`;
+}
+
+function renderPenPicker() {
+  if (!penPickerTarget) return;
+  const query = penPickerSearch.value;
+  const currentId = penPickerCurrentId();
+  const families = sortedPenFamilies(appSettings.pens || []);
+  const favs = [];
+  const groups = [];
+  for (const fam of families) {
+    const shown = penMatchingVariants(fam, query);
+    if (!shown.length) continue;
+    for (const v of shown) {
+      // Colour first: on a narrow screen the family name is what gets cut.
+      if (v.favorite) {
+        favs.push(penPickerOptionHtml(v, v.name || fam.name,
+          [v.name ? fam.name : "", penWidthLabel(fam)].filter(Boolean).join(" · "), currentId));
+      }
+    }
+    // A pen owned in one unnamed colour is a single line, not a heading
+    // over a lone copy of its own name.
+    if (fam.variants.length === 1 && !fam.variants[0].name) {
+      groups.push(`<div class="pp-options">${penPickerOptionHtml(fam.variants[0], fam.name, penWidthLabel(fam), currentId)}</div>`);
+      continue;
+    }
+    groups.push(`<section class="pp-family">
+      <header class="pp-family-head"><span class="pp-family-name">${escapeHtml(fam.name)}</span><span class="pp-meta">${escapeHtml(penWidthLabel(fam))}</span></header>
+      <div class="pp-options">${shown.map((v) => penPickerOptionHtml(v, v.name || fam.name, "", currentId)).join("")}</div>
+    </section>`);
+  }
+  const parts = [];
+  if (!families.length) {
+    parts.push(`<p class="muted pp-empty">${escapeHtml(t("pen_picker.empty"))}</p>`);
+  } else if (!groups.length) {
+    parts.push(`<p class="muted pp-empty">${escapeHtml(t("pen_picker.no_match", { query: query.trim() }))}</p>`);
+  }
+  if (favs.length) {
+    parts.push(`<section class="pp-family pp-favorites">
+      <header class="pp-family-head"><span class="pp-family-name">★ ${escapeHtml(t("pen_picker.favorites"))}</span></header>
+      <div class="pp-options">${favs.join("")}</div>
+    </section>`);
+  }
+  penPickerList.innerHTML = parts.concat(groups).join("");
+  penPickerNone.disabled = !currentId;
+}
+
+function openPenPicker(card, index) {
+  penPickerTarget = { card, index };
+  penPickerSearch.value = "";
+  renderPenPicker();
+  penPickerModal.hidden = false;
+  penPickerSearch.focus();
+}
+
+function closePenPicker() {
+  penPickerModal.hidden = true;
+  penPickerTarget = null;
+}
+
+function pickPen(penId) {
+  const target = penPickerTarget;
+  closePenPicker();
+  if (target) applyPenToLayer(target.card, target.index, penId);
+}
+
+async function togglePenFavorite(variantId) {
+  const pens = (appSettings.pens || []).map((f) => ({
+    ...f,
+    variants: (f.variants || []).map((v) => (v.id === variantId ? { ...v, favorite: !v.favorite } : v)),
+  }));
+  appSettings.pens = pens;   // optimistic
+  renderPenPicker();
+  try {
+    const res = await fetch("/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pens }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.pens)) appSettings.pens = data.pens;
+      renderPenPicker();
+    }
+  } catch (e) {}
+}
+
+penPickerList.addEventListener("click", (e) => {
+  const fav = e.target.closest(".pp-fav");
+  if (fav) { togglePenFavorite(fav.dataset.id); return; }
+  const pick = e.target.closest(".pp-pick");
+  if (pick) pickPen(pick.dataset.id);
+});
+penPickerSearch.addEventListener("input", renderPenPicker);
+penPickerModal.addEventListener("keydown", (e) => {
+  e.stopPropagation();   // keep typing off the card-level shortcuts
+  if (e.key === "Escape") { e.preventDefault(); closePenPicker(); }
+  if (e.key === "Enter" && e.target === penPickerSearch) {
+    e.preventDefault();
+    const first = penPickerList.querySelector(".pp-pick");
+    if (first) pickPen(first.dataset.id);
+  }
+});
+penPickerModal.addEventListener("click", (e) => {
+  if (e.target === penPickerModal) closePenPicker();
+});
+penPickerNone.addEventListener("click", () => pickPen(null));
+$("pen-picker-cancel").addEventListener("click", closePenPicker);
+$("pen-picker-manage").addEventListener("click", () => {
+  closePenPicker();
+  openPenSettings();
+});
 
 // "On the job card, the value of the first layer is instantly applied. If
 // layers are re-ordered, it updates." — mirrors the first selected layer's
@@ -5805,11 +6003,18 @@ const penSettingsModal = $("pen-settings-modal");
 const penSettingsCancel = $("pen-settings-cancel");
 const penSettingsSave = $("pen-settings-save");
 const penSettingsMessage = $("pen-settings-message");
-const settingsPenSelect = $("settings-penlib-select");
+const settingsPenSearch = $("settings-penlib-search");
+const settingsPenList = $("settings-penlib-list");
 const settingsPenAdd = $("settings-penlib-add");
 const settingsPenDelete = $("settings-penlib-delete");
+const settingsPenImport = $("settings-penlib-import");
+const settingsPenImportFile = $("settings-penlib-import-file");
+const settingsPenExport = $("settings-penlib-export");
+const settingsPenIoMessage = $("settings-penlib-io-message");
 const settingsPenName = $("settings-penlib-name");
 const settingsPenStrokeWidth = $("settings-penlib-stroke-width");
+const settingsPenVariants = $("settings-penlib-variants");
+const settingsPenVariantAdd = $("settings-penlib-variant-add");
 const settingsPenSpeedPendown = $("settings-penlib-speed-pendown");
 const settingsPenSpeedPenup = $("settings-penlib-speed-penup");
 const settingsPenAccel = $("settings-penlib-accel");
@@ -6001,10 +6206,11 @@ function applyAppSettings(data) {
   if (effectiveDisplayUnit() !== prevUnit) refreshUnitDependentDisplays();
   if (JSON.stringify(appSettings.unit_specs) !== prevUnitSpecs) refreshRateUnits();
   // A pen's name/values can change out from under an already-rendered layer
-  // row (edited in Settings, or loaded on first boot) — the dropdown's
-  // options and the "pen name" label next to each layer name both read
-  // appSettings.pens, so both need a re-render to pick it up.
+  // row (edited in Settings, or loaded on first boot) — the pen button and
+  // the "pen name" label next to each layer name both read appSettings.pens,
+  // so both need a re-render to pick it up, and so does an open picker.
   if (JSON.stringify(appSettings.pens) !== prevPens) {
+    if (penPickerTarget) renderPenPicker();
     cardEls.forEach((card, id) => {
       const job = serverState.queue.find((j) => j.job_id === id);
       if (job) renderLayers(card, job);
@@ -6543,17 +6749,31 @@ function penDraftEntry(id) {
   return penDraft.find((p) => p.id === id) || null;
 }
 
-function renderPenSelect() {
-  settingsPenSelect.innerHTML = "";
-  for (const pen of penDraft) {
-    const opt = document.createElement("option");
-    opt.value = pen.id;
-    opt.textContent = pen.name || t("settings.pens.unnamed");
-    settingsPenSelect.appendChild(opt);
+// Draft ids only need to be unique until Save; config re-checks them anyway.
+function penDraftId(prefix) {
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+// The family list: alphabetical, narrowed by the search box, each row with
+// its colours as dots. Clicking a row repoints the editor below at it.
+function renderPenList() {
+  const query = settingsPenSearch.value;
+  const rows = sortedPenFamilies(penDraft)
+    .filter((fam) => !query.trim() || penMatchingVariants(fam, query).length)
+    .map((fam) => `<li><button type="button" class="penlib-row${fam.id === penDraftActiveId ? " active" : ""}" data-id="${escapeHtml(fam.id)}" role="option" aria-selected="${fam.id === penDraftActiveId}">
+      <span class="penlib-row-name">${escapeHtml(fam.name || t("settings.pens.unnamed"))}</span>
+      <span class="penlib-row-dots">${(fam.variants || []).map((v) => penDot(v.color)).join("")}</span>
+      <span class="pp-meta">${escapeHtml(penWidthLabel(fam))}</span>
+    </button></li>`);
+  if (!penDraft.length) {
+    rows.push(`<li class="muted pp-empty">${escapeHtml(t("pen_picker.empty"))}</li>`);
+  } else if (!rows.length) {
+    rows.push(`<li class="muted pp-empty">${escapeHtml(t("pen_picker.no_match", { query: query.trim() }))}</li>`);
   }
-  settingsPenSelect.value = penDraftActiveId;
+  settingsPenList.innerHTML = rows.join("");
   const has = !!penDraftEntry(penDraftActiveId);
   settingsPenDelete.disabled = !has;
+  settingsPenVariantAdd.disabled = !has;
   for (const el of [settingsPenName, settingsPenStrokeWidth,
                      ...PEN_LIBRARY_RATE_FIELDS.map(([el]) => el),
                      ...PEN_LIBRARY_PLAIN_FIELDS.map(([el]) => el)]) {
@@ -6564,7 +6784,26 @@ function renderPenSelect() {
   }
 }
 
+// The colours of the family on screen. Edits write straight into the draft
+// (there is nothing to capture later), so Cancel still throws them away.
+function renderPenVariants() {
+  const fam = penDraftEntry(penDraftActiveId);
+  if (!fam) { settingsPenVariants.innerHTML = ""; return; }
+  const only = fam.variants.length === 1;
+  const colorLabel = escapeHtml(t("settings.pens.color_label"));
+  const fav = escapeHtml(t("settings.pens.favorite"));
+  const remove = escapeHtml(t("settings.pens.variant_remove"));
+  settingsPenVariants.innerHTML = fam.variants.map((v) => `<li class="penlib-variant" data-id="${escapeHtml(v.id)}">
+    <input type="checkbox" class="pv-color-on" ${v.color ? "checked" : ""} aria-label="${colorLabel}" title="${colorLabel}" />
+    <input type="color" class="lcp-picker pv-color" value="${escapeHtml(v.color || "#000000")}" ${v.color ? "" : "disabled"} aria-label="${colorLabel}" />
+    <input type="text" class="pv-name" maxlength="60" value="${escapeHtml(v.name || "")}" placeholder="${escapeHtml(t("settings.pens.variant_name_placeholder"))}" />
+    <button type="button" class="icon-btn pv-fav${v.favorite ? " on" : ""}" aria-pressed="${!!v.favorite}" title="${fav}" aria-label="${fav}">${v.favorite ? "★" : "☆"}</button>
+    <button type="button" class="icon-btn pv-remove" ${only ? "disabled" : ""} title="${remove}" aria-label="${remove}">×</button>
+  </li>`).join("");
+}
+
 function loadPenFields() {
+  renderPenVariants();
   const pen = penDraftEntry(penDraftActiveId);
   if (!pen) {
     settingsPenName.value = "";
@@ -6619,38 +6858,105 @@ function capturePenFields() {
   }
 }
 
-function loadPenDraft(data) {
-  penDraft = (data.pens || []).map((p) => ({ ...p }));
-  penDraftActiveId = penDraftEntry(penDraftActiveId)
-    ? penDraftActiveId
-    : (penDraft.length ? penDraft[0].id : "");
-  renderPenSelect();
+function selectPenFamily(id) {
+  penDraftActiveId = id;
+  renderPenList();
   loadPenFields();
 }
 
-settingsPenSelect.addEventListener("change", () => {
-  capturePenFields();
-  penDraftActiveId = settingsPenSelect.value;
-  loadPenFields();
+function loadPenDraft(data) {
+  penDraft = (data.pens || []).map((p) => ({ ...p, variants: (p.variants || []).map((v) => ({ ...v })) }));
+  settingsPenSearch.value = "";
+  settingsPenIoMessage.textContent = "";
+  const first = sortedPenFamilies(penDraft)[0];
+  selectPenFamily(penDraftEntry(penDraftActiveId) ? penDraftActiveId : (first ? first.id : ""));
+}
+
+settingsPenSearch.addEventListener("input", renderPenList);
+settingsPenSearch.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const first = settingsPenList.querySelector(".penlib-row");
+  if (first) { capturePenFields(); selectPenFamily(first.dataset.id); }
 });
 
-// Keep the dropdown label in step with the name field, mirroring the machine
+settingsPenList.addEventListener("click", (e) => {
+  const row = e.target.closest(".penlib-row");
+  if (!row) return;
+  capturePenFields();
+  selectPenFamily(row.dataset.id);
+});
+
+// Keep the list label in step with the name field, mirroring the machine
 // picker's own live-rename behaviour.
 settingsPenName.addEventListener("input", () => {
   const pen = penDraftEntry(penDraftActiveId);
   if (!pen) return;
   pen.name = settingsPenName.value;
-  const opt = [...settingsPenSelect.options].find((o) => o.value === pen.id);
-  if (opt) opt.textContent = pen.name || t("settings.pens.unnamed");
+  renderPenList();
+});
+settingsPenStrokeWidth.addEventListener("change", () => {
+  capturePenFields();
+  renderPenList();
+});
+
+function activePenVariant(el) {
+  const fam = penDraftEntry(penDraftActiveId);
+  const li = el.closest(".penlib-variant");
+  return fam && li ? [fam, fam.variants.find((v) => v.id === li.dataset.id)] : [fam, null];
+}
+
+settingsPenVariants.addEventListener("input", (e) => {
+  const [, v] = activePenVariant(e.target);
+  if (!v) return;
+  if (e.target.classList.contains("pv-name")) v.name = e.target.value;
+  if (e.target.classList.contains("pv-color")) {
+    v.color = e.target.value.toLowerCase();
+    renderPenList();
+  }
+});
+settingsPenVariants.addEventListener("change", (e) => {
+  const [, v] = activePenVariant(e.target);
+  if (!v || !e.target.classList.contains("pv-color-on")) return;
+  const picker = e.target.parentElement.querySelector(".pv-color");
+  picker.disabled = !e.target.checked;
+  v.color = e.target.checked ? picker.value.toLowerCase() : null;
+  renderPenList();
+});
+settingsPenVariants.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pv-fav, .pv-remove");
+  if (!btn || btn.disabled) return;
+  const [fam, v] = activePenVariant(btn);
+  if (!v) return;
+  if (btn.classList.contains("pv-fav")) {
+    v.favorite = !v.favorite;
+    btn.classList.toggle("on", v.favorite);
+    btn.setAttribute("aria-pressed", String(v.favorite));
+    btn.textContent = v.favorite ? "★" : "☆";
+    return;
+  }
+  fam.variants = fam.variants.filter((x) => x !== v);
+  renderPenVariants();
+  renderPenList();
+});
+
+settingsPenVariantAdd.addEventListener("click", () => {
+  const fam = penDraftEntry(penDraftActiveId);
+  if (!fam) return;
+  fam.variants.push({ id: penDraftId("v"), name: "", color: "#000000", favorite: false });
+  renderPenVariants();
+  renderPenList();
+  const names = settingsPenVariants.querySelectorAll(".pv-name");
+  names[names.length - 1].focus();
 });
 
 settingsPenAdd.addEventListener("click", () => {
   capturePenFields();
   // Start from the pen on screen, like a new machine profile starts from the
-  // one on screen — a second pen is usually a variant of the one you're
-  // looking at.
+  // one on screen — a new pen is usually a variant of the one you're looking
+  // at. Only its settings carry over; it starts with one colour of its own.
   const base = penDraftEntry(penDraftActiveId);
-  const pen = base ? { ...base } : {
+  const { id: _id, variants: _v, ...settings } = base || {
     stroke_width_mm: 0.3,
     speed_pendown: appSettings.speed_pendown_default,
     speed_penup: appSettings.speed_penup_default,
@@ -6664,23 +6970,105 @@ settingsPenAdd.addEventListener("click", () => {
     pen_delay_down: appSettings.pen_delay_down_default,
     pen_delay_up: appSettings.pen_delay_up_default,
   };
-  pen.id = `p${Date.now().toString(36)}`;
-  pen.name = t("settings.pens.new_name");
+  const pen = { ...settings, id: penDraftId("f"), name: t("settings.pens.new_name"),
+                variants: [{ id: penDraftId("v"), name: "", color: null, favorite: false }] };
   penDraft.push(pen);
-  penDraftActiveId = pen.id;
-  renderPenSelect();
-  loadPenFields();
+  settingsPenSearch.value = "";
+  selectPenFamily(pen.id);
   settingsPenName.focus();
   settingsPenName.select();
 });
 
 settingsPenDelete.addEventListener("click", () => {
-  const i = penDraft.findIndex((p) => p.id === penDraftActiveId);
+  const sorted = sortedPenFamilies(penDraft);
+  const i = sorted.findIndex((p) => p.id === penDraftActiveId);
   if (i < 0) return;
-  penDraft.splice(i, 1);
-  penDraftActiveId = penDraft.length ? penDraft[Math.min(i, penDraft.length - 1)].id : "";
-  renderPenSelect();
-  loadPenFields();
+  penDraft = penDraft.filter((p) => p.id !== penDraftActiveId);
+  sorted.splice(i, 1);
+  selectPenFamily(sorted.length ? sorted[Math.min(i, sorted.length - 1)].id : "");
+});
+
+// --- Export / import ---------------------------------------------------------
+//
+// Both work on the draft, entirely in the browser: an export is what is on
+// screen, and an import lands in the draft for Save (or Cancel) like any
+// other edit.
+settingsPenExport.addEventListener("click", () => {
+  capturePenFields();
+  const payload = { format: "plotterosaurus-pens", version: 1,
+                    exported_at: new Date().toISOString(), pens: penDraft };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)],
+                                           { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `plotterosaurus-pens-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+// Pen families out of an export (or a bare list of pens), ready for the
+// draft. The older flat pen is accepted and becomes a family of one, its id
+// passing to that colour, as config._normalize_pen_family does. An entry
+// without a name or a readable setting is skipped: one bad record would
+// otherwise fail the whole Save.
+function importPenFamilies(data) {
+  const list = Array.isArray(data) ? data : (data && Array.isArray(data.pens) ? data.pens : null);
+  if (!list) return null;
+  const hex = (c) => (/^#[0-9a-f]{6}$/i.test(String(c || "")) ? String(c).toLowerCase() : null);
+  const families = [];
+  let skipped = 0;
+  for (const raw of list) {
+    if (!raw || typeof raw !== "object" || !String(raw.name || "").trim()
+        || !PEN_OVERRIDE_KEYS.every((k) => Number.isFinite(Number(raw[k])))) {
+      skipped++;
+      continue;
+    }
+    const legacy = !Array.isArray(raw.variants);
+    const variants = (legacy ? [{ id: raw.id, color: raw.color }] : raw.variants)
+      .filter((v) => v && typeof v === "object")
+      .map((v) => ({ id: String(v.id || "") || penDraftId("v"),
+                     name: String(v.name || "").trim().slice(0, 60),
+                     color: hex(v.color), favorite: !!v.favorite }));
+    const { color: _c, variants: _v, ...rest } = raw;
+    families.push({ ...rest,
+                    id: (!legacy && String(raw.id || "")) || penDraftId("f"),
+                    name: String(raw.name).trim().slice(0, 60),
+                    variants: variants.length ? variants
+                      : [{ id: penDraftId("v"), name: "", color: null, favorite: false }] });
+  }
+  return { families, skipped };
+}
+
+settingsPenImport.addEventListener("click", () => {
+  settingsPenImportFile.value = "";
+  settingsPenImportFile.click();
+});
+settingsPenImportFile.addEventListener("change", async () => {
+  const file = settingsPenImportFile.files && settingsPenImportFile.files[0];
+  if (!file) return;
+  settingsPenIoMessage.className = "muted";
+  let result = null;
+  try {
+    result = importPenFamilies(JSON.parse(await file.text()));
+  } catch (e) {}
+  if (!result) {
+    settingsPenIoMessage.textContent = t("settings.pens.import_failed");
+    settingsPenIoMessage.className = "error";
+    return;
+  }
+  capturePenFields();
+  // Same id replaces (re-importing your own export updates it), anything
+  // else is added alongside.
+  for (const fam of result.families) {
+    const i = penDraft.findIndex((p) => p.id === fam.id);
+    if (i >= 0) penDraft[i] = fam; else penDraft.push(fam);
+  }
+  settingsPenSearch.value = "";
+  if (result.families.length) selectPenFamily(result.families[0].id); else renderPenList();
+  settingsPenIoMessage.textContent = t("settings.pens.import_done", { count: result.families.length })
+    + (result.skipped ? " " + t("settings.pens.import_skipped", { count: result.skipped }) : "");
 });
 
 // --- Swatches, in the Pen and Colors modal ----------------------------------

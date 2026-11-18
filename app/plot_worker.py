@@ -2510,12 +2510,16 @@ def _resume_job(job_id: str) -> None:
     _run_staged_loop(job_id, svg_path, first_mode=first_mode)
 
 
-def _same_tool(prev_pen, next_pen) -> bool:
+def _same_tool(prev: dict, nxt: dict) -> bool:
     """Whether two stages are drawn with the same physical pen, for the
     "don't pause between same-pen layers" option. Strict: both stages must
     carry a resolved ``(colour, width)`` pair (see svg_utils.layer_pens) and
-    the pairs must be equal. An unresolved pen on either side keeps the pause."""
-    return prev_pen is not None and prev_pen == next_pen
+    the pairs must be equal, and both must name the same library pen (or
+    neither one) — a different pen setup means a different pen in the holder.
+    An unresolved pen on either side keeps the pause."""
+    pen = prev.get("pen")
+    return (pen is not None and pen == nxt.get("pen")
+            and prev.get("pen_id") == nxt.get("pen_id"))
 
 
 def _stage_pen_label(job: dict, stage: dict | None) -> str | None:
@@ -2555,7 +2559,8 @@ def _build_stages(job: dict, svg_path: Path) -> list[dict]:
     it, for the skip_same_pen_pause gate ("don't pause between consecutive
     layers using the same pen colour and width") — read from the
     un-optimized source (vpype flattens colour/width away) and overlaid with
-    the layer panel's per-layer colour/width overrides (job["layer_styles"]).
+    the layer panel's per-layer colour/width overrides (job["layer_styles"]),
+    plus the library "pen_id" assigned to it, if any.
 
     Shared by _run_job (the real staged loop) and compute_preview (the
     background time/distance estimate), so both agree on exactly where a
@@ -2594,9 +2599,12 @@ def _build_stages(job: dict, svg_path: Path) -> list[dict]:
                         job.get("job_id"), exc_info=True)
             pens = {}
         pens = svg_utils.layer_pens_with_styles(pens, job.get("layer_styles"))
+        pen_ids = {s["index"]: s.get("pen_id") for s in selections}
         for st in stages:
             if len(st["layer_indices"]) == 1:
-                st["pen"] = pens.get(st["layer_indices"][0])
+                idx = st["layer_indices"][0]
+                st["pen"] = pens.get(idx)
+                st["pen_id"] = pen_ids.get(idx)
 
     return stages
 
@@ -2998,11 +3006,10 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
 
         if next_i < len(new_stages):
             # "Don't pause between same-pen layers": if the finished stage and
-            # the next one are drawn with the same pen (same colour + width),
-            # there is nothing to swap — roll straight on.
+            # the next one are drawn with the same pen (same colour + width,
+            # same library pen), there is nothing to swap — roll straight on.
             skip_pause = (job.get("skip_same_pen_pause")
-                          and _same_tool(new_stages[i].get("pen"),
-                                         new_stages[next_i].get("pen")))
+                          and _same_tool(new_stages[i], new_stages[next_i]))
             if (job.get("pause_between_layers", True) and len(new_stages) > 1
                     and not skip_pause):
                 # Manual-only pause: no button polling here (see

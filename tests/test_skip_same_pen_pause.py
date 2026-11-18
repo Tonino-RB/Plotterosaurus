@@ -145,7 +145,38 @@ def test_layer_pens_ignores_a_pen_carried_only_by_a_css_class(tmp_path):
     (None, None, False),                           # neither resolved
 ])
 def test_same_tool(a, b, expected):
-    assert plot_worker._same_tool(a, b) is expected
+    assert plot_worker._same_tool({"pen": a}, {"pen": b}) is expected
+
+
+@pytest.mark.parametrize("a,b,expected", [
+    ("micron", "micron", True),     # same library pen, same colour + width
+    ("micron", "posca", False),     # a different pen setup is a swap
+    ("micron", None, False),        # pen on one side only
+    (None, None, True),             # no library pen either side: colour decides
+])
+def test_same_tool_also_needs_the_same_library_pen(a, b, expected):
+    pen = ("#000000", 0.3)
+    assert plot_worker._same_tool({"pen": pen, "pen_id": a},
+                                  {"pen": pen, "pen_id": b}) is expected
+
+
+def test_same_library_pen_still_pauses_when_the_colour_differs():
+    """A pen whose colour was overridden by hand on one layer is the same
+    model in another colour — still a swap."""
+    assert not plot_worker._same_tool(
+        {"pen": ("#000000", 0.3), "pen_id": "posca"},
+        {"pen": ("#ff0000", 0.3), "pen_id": "posca"})
+
+
+def test_build_stages_tags_each_stage_with_its_library_pen(pen_runs):
+    job = {"pause_between_layers": True, "skip_same_pen_pause": True,
+           "layer_selections": [
+               {"index": 0, "label": "alpha", "pen_id": "micron"},
+               {"index": 1, "label": "bravo", "pen_id": "micron"},
+               {"index": 2, "label": "charlie"}]}
+    stages = plot_worker._build_stages(job, pen_runs)
+    assert [s["pen_id"] for s in stages] == ["micron", "micron", None]
+    assert _boundary_pauses(job, stages) == [False, True]
 
 
 # The boundary gate (reconstructed) ------------------------------------
@@ -156,8 +187,7 @@ def _boundary_pauses(job: dict, stages: list[dict]) -> list[bool]:
     out = []
     for i in range(len(stages) - 1):
         skip_pause = (job.get("skip_same_pen_pause")
-                      and plot_worker._same_tool(stages[i].get("pen"),
-                                                 stages[i + 1].get("pen")))
+                      and plot_worker._same_tool(stages[i], stages[i + 1]))
         out.append(bool(job.get("pause_between_layers", True))
                    and len(stages) > 1 and not skip_pause)
     return out

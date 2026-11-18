@@ -516,8 +516,9 @@ PENS: list[dict] = []
 
 
 def _normalize_pen(raw: Any, used_ids: set[str]) -> dict | None:
-    """Coerce one incoming pen record into storable shape, or None if it
-    can't be salvaged. Ids are made unique here rather than trusted, since
+    """Coerce the settings a pen family shares (everything but colour, see
+    _normalize_pen_family) into storable shape, or None if they can't be
+    salvaged. Ids are made unique here rather than trusted, since
     they come from the client and a collision would make two pens
     indistinguishable to every lookup (mirrors _normalize_machine)."""
     if not isinstance(raw, dict):
@@ -555,6 +556,76 @@ def _normalize_pen(raw: Any, used_ids: set[str]) -> dict | None:
     return out
 
 
+def _normalize_variant(raw: Any, used_ids: set[str]) -> dict | None:
+    """One colour of a pen family: the same pen body and settings, only the
+    ink differs. The name may be blank (a family with a single, unnamed
+    colour shows as just the family's name)."""
+    if not isinstance(raw, dict):
+        return None
+    # Optional ink colour: applying the pen paints its layers this colour
+    # (static/app.js applyPenToLayer), which the layer's own colour picker can
+    # still override afterwards. Unset or unreadable means "leave each
+    # layer's colour alone".
+    raw_color = str(raw.get("color") or "").strip().lower()
+    out: dict[str, Any] = {
+        "name": str(raw.get("name") or "").strip()[:_PEN_NAME_MAX],
+        "color": raw_color if re.fullmatch(r"#[0-9a-f]{6}", raw_color) else None,
+        "favorite": bool(raw.get("favorite")),
+    }
+    vid = str(raw.get("id") or "").strip()
+    while not vid or vid in used_ids:
+        vid = secrets.token_hex(4)
+    used_ids.add(vid)
+    out["id"] = vid
+    return out
+
+
+def _normalize_pen_family(raw: Any, used_ids: set[str]) -> dict | None:
+    """One entry of config.PENS: a pen family ("Sakura Micron 05") carrying
+    every setting (see _normalize_pen), with one or more colour variants. A
+    layer's pen_id names a variant; family and variant ids share one id space
+    so a lookup can never be ambiguous.
+
+    A record without "variants" is a pen from before families existed (or an
+    export of one): it becomes a family of one, and its id and colour pass to
+    that variant so every layer that already picked it still resolves."""
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("variants") is None:
+        raw = {**{k: v for k, v in raw.items() if k not in ("id", "color")},
+               "variants": [{"id": raw.get("id"), "color": raw.get("color")}]}
+    variants_raw = raw.get("variants")
+    if not isinstance(variants_raw, list):
+        variants_raw = []
+    # Reserve the variant ids first: they are what jobs reference, so a
+    # family id must never be the one that takes a variant's id away.
+    variants = [v for v in (_normalize_variant(item, used_ids) for item in variants_raw)
+                if v is not None]
+    family = _normalize_pen(raw, used_ids)
+    if family is None:
+        for v in variants:
+            used_ids.discard(v["id"])
+        return None
+    family["variants"] = variants or [_normalize_variant({}, used_ids)]
+    return family
+
+
+def pen_by_id(pen_id: str | None) -> dict | None:
+    """The pen a layer's pen_id names, as one flat record: its family's
+    settings plus the variant's id, colour and display name. None when no
+    variant has that id."""
+    if not pen_id:
+        return None
+    for family in PENS:
+        for v in family.get("variants") or []:
+            if v.get("id") == pen_id:
+                name = family["name"] + (f" · {v['name']}" if v.get("name") else "")
+                flat = {k: val for k, val in family.items() if k not in ("variants", "id")}
+                return {**flat, "id": v["id"], "family_id": family["id"],
+                        "name": name, "color": v.get("color")}
+    return None
+
+
 def _load_pens(data: dict) -> None:
     global PENS
     raw = data.get("pens")
@@ -562,7 +633,7 @@ def _load_pens(data: dict) -> None:
     if isinstance(raw, list):
         used_ids: set[str] = set()
         for item in raw:
-            pen = _normalize_pen(item, used_ids)
+            pen = _normalize_pen_family(item, used_ids)
             if pen is not None:
                 pens.append(pen)
     PENS = pens
@@ -578,7 +649,7 @@ def _update_pens(pens: Any) -> None:
     normalized: list[dict] = []
     used_ids: set[str] = set()
     for item in pens if isinstance(pens, list) else []:
-        pen = _normalize_pen(item, used_ids)
+        pen = _normalize_pen_family(item, used_ids)
         if pen is not None:
             normalized.append(pen)
     PENS = normalized

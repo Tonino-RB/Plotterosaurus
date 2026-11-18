@@ -38,15 +38,31 @@ PEN = {
 # config._normalize_pen / PenProfile.stroke_width_mm.
 PEN_FAMILY = {**PEN, "id": "p2", "name": "Micron (family)", "stroke_width_mm": None}
 
+# The library holds families; a layer's pen_id names one of their colours
+# (see static/app.js penById). Each fixture pen is a family of one colour,
+# plus a named, coloured one for the variant tests.
+RED = {"id": "p1red", "name": "Red", "color": "#cc0000", "favorite": False}
+
+
+def _family(pen, fid, *extra):
+    settings = {k: v for k, v in pen.items() if k != "id"}
+    return {**settings, "id": fid,
+            "variants": [{"id": pen["id"], "name": "", "color": None, "favorite": False}, *extra]}
+
+
+FAMILIES = [_family(PEN, "f1", RED), _family(PEN_FAMILY, "f2")]
+
 HARNESS = """
 let patched = null;
-const appSettings = { pens: [PEN, PEN_FAMILY] };
+const appSettings = { pens: FAMILIES };
 const serverState = { queue: [ { job_id: "j",
   layer_selections: [ { index: 0, label: "outline", selected: true } ],
   layer_styles: LAYER_STYLES } ] };
 function renderLayers(card, job) {}
 function queueCardUpdate(card, updates) { patched = { ...(patched || {}), ...updates }; }
 function syncFirstLayerPenToJobControls(card, job) {}
+let recolored = null;
+function recolorLayerSwatch(card, index, color) { recolored = color; }
 const card = { dataset: { id: "j" } };
 """
 
@@ -54,10 +70,12 @@ const card = { dataset: { id: "j" } };
 def _ctx(layer_styles=None):
     source = (STATIC / "app.js").read_text()
     ctx = quickjs.Context()
-    ctx.eval(HARNESS.replace("PEN_FAMILY", json.dumps(PEN_FAMILY))
-             .replace("PEN", json.dumps(PEN))
+    ctx.eval(HARNESS.replace("FAMILIES", json.dumps(FAMILIES))
              .replace("LAYER_STYLES", json.dumps(layer_styles or []))
              + "\n" + _extract_const(source, "PEN_OVERRIDE_KEYS")
+             + "\n" + _extract_function(source, "penVariantName")
+             + "\n" + _extract_function(source, "flatPen")
+             + "\n" + _extract_function(source, "penById")
              + "\n" + _extract_function(source, "upsertLayerStyle")
              + "\n" + _extract_function(source, "applyPenToLayer"))
     return ctx
@@ -131,3 +149,21 @@ def test_a_family_pen_does_not_disturb_a_width_the_layer_already_has():
     ctx = _ctx(layer_styles=[{"index": 0, "stroke_width_mm": 0.7}])
     ctx.eval('applyPenToLayer(card, 0, "p2")')
     assert _job_style(ctx)["stroke_width_mm"] == 0.7
+
+
+def test_a_named_colour_applies_its_family_settings_its_colour_and_both_names():
+    ctx = _ctx()
+    ctx.eval('applyPenToLayer(card, 0, "p1red")')
+    layer = _job_layer(ctx)
+    assert layer["pen_id"] == "p1red"
+    assert layer["pen_name"] == "Micron 05 · Red"
+    assert layer["speed_pendown"] == PEN["speed_pendown"]
+    style = _job_style(ctx)
+    assert style["stroke"] == "#cc0000" and style["stroke_width_mm"] == 0.35
+    assert ctx.eval("recolored") == "#cc0000"
+
+
+def test_a_family_id_is_not_a_pen_a_layer_can_pick():
+    ctx = _ctx()
+    ctx.eval('applyPenToLayer(card, 0, "f1")')
+    assert "pen_id" not in _job_layer(ctx)
