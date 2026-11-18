@@ -201,6 +201,83 @@ def test_pen_height_changed_at_a_pause_belongs_to_that_job(paused_job, monkeypat
         state.remove_job(other["job_id"])
 
 
+def test_the_height_test_tries_the_upcoming_pen(paused_job, monkeypatch):
+    """At the pause the job record still holds the pen just finished; the next
+    pen's own height is only seeded onto it when its stage starts. Testing a
+    height there means testing the next pen's, so the untouched one comes from
+    the upcoming stage, and the edited one from the slider."""
+    stages = [{"layer_indices": [0], "labels": ["a"], "status": "done"},
+              {"layer_indices": [1], "labels": ["b"], "status": "pending",
+               "pen_pos_up": 80, "pen_pos_down": 15}]
+    state.update_job(paused_job["job_id"], stages=stages, current_stage_index=1)
+    used = []
+
+    class FakeAd:
+        def __init__(self):
+            self.options = type("o", (), {})()
+
+        def interactive(self): pass
+        def connect(self): return True
+        def penup(self): pass
+        def pendown(self):
+            used.append((self.options.pen_pos_up, self.options.pen_pos_down))
+        def disconnect(self): pass
+
+    monkeypatch.setattr(plot_worker.axidraw, "AxiDraw", FakeAd)
+    plot_worker.set_live_pen_heights(pen_pos_up=None, pen_pos_down=20, test="down")
+    assert used == [(80, 20)]
+
+
+def test_the_pause_brings_the_pen_to_the_default_height(paused_job, monkeypatch):
+    """The stage just drawn leaves the pen at its own up height. Every pen is
+    swapped at the Settings default instead, so they are all fitted alike —
+    the next pen's height only applies once it starts drawing."""
+    import threading
+    from app import config
+    monkeypatch.setattr(config, "PEN_POS_UP_DEFAULT", 61)
+    stages = [{"layer_indices": [0], "labels": ["a"], "status": "pending",
+               "pen_pos_up": 85},
+              {"layer_indices": [1], "labels": ["b"], "status": "pending"}]
+    job_id = paused_job["job_id"]
+    state.update_job(job_id, stages=stages, current_stage_index=0,
+                     pause_between_layers=True)
+    for name in ("filter_to_layers", "transform_to_paper"):
+        monkeypatch.setattr(plot_worker.svg_utils, name, lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker, "_apply_line_order", lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker.axis_skew, "apply_axis_skew", lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker, "_run_stage",
+                        lambda svg, mode, job: (plot_worker.STOPPED_COMPLETED, ""))
+    raised = []
+
+    class FakeAd:
+        def __init__(self):
+            self.options = type("o", (), {})()
+            self.pen = type("p", (), {"phys": type("ph", (), {})()})()
+
+        def interactive(self): pass
+        def connect(self): return True
+        def penup(self):
+            raised.append((self.options.pen_pos_up,
+                           state.get_job(job_id)["status"]))
+        def disconnect(self): pass
+
+    monkeypatch.setattr(plot_worker.axidraw, "AxiDraw", FakeAd)
+    plot_worker._continue_event.clear()
+    run = threading.Thread(target=plot_worker._run_staged_loop_impl,
+                           args=(job_id, plot_worker.Path("unused.svg"), "plot"))
+    run.start()
+    try:
+        for _ in range(100):
+            if raised:
+                break
+            run.join(0.05)
+        assert raised == [(61, "awaiting_pen_change")]
+    finally:
+        plot_worker._continue_event.set()
+        run.join(5)
+    assert not run.is_alive()
+
+
 # What the pause cannot reach ------------------------------------------------
 
 def test_the_free_jog_tools_stay_idle_only(paused_job):

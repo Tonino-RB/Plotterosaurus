@@ -11,7 +11,7 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
-from axidrawinternal import dripfeed, motion
+from axidrawinternal import dripfeed, motion, serial_utils
 from plotink import ebb_motion, ebb_serial
 from pyaxidraw import axidraw
 
@@ -732,6 +732,16 @@ def _run_stage(current_svg: Path, mode: str, job: dict) -> tuple[int, str]:
         return ad.plot_status.stopped, output_svg
     finally:
         _stop_position_poll()
+        # plot_run returns once the last moves are *sent*; the EBB is still
+        # working through its queue — typically the pen-up travel home. Wait
+        # it out on this session, so whatever comes next (the pause's raise to
+        # the default height, a park, the motors cut) starts with the carriage
+        # where it ended up, not partway back. Best effort; a no-op on
+        # firmware older than 2.6.2.
+        try:
+            serial_utils.exhaust_queue(ad)
+        except Exception:
+            pass
         try:
             ad.disconnect()
         except Exception:
@@ -1005,15 +1015,12 @@ def compute_preview(job: dict, svg_path: Path,
     return totals
 
 
-def _active_pen_heights() -> tuple[int, int]:
-    """Pen up/down height (0-100) to use for a standalone manual pen command:
-    the active job's own setting while one is loaded (e.g. mid pen-change
-    pause, so a manual check uses the height that job actually plots at),
-    falling back to the system default otherwise."""
-    job = state.active_job()
-    if job is not None:
-        return (job.get("pen_pos_up", config.PEN_POS_UP_DEFAULT),
-                job.get("pen_pos_down", config.PEN_POS_DOWN_DEFAULT))
+def _manual_pen_heights() -> tuple[int, int]:
+    """Pen up/down height (0-100) for a manual command — Pen Up/Down, motors,
+    a jog: always the Settings default, idle or at a pen-change pause alike.
+    That is the height a pen is fitted at; the job's (or its pen's) own height
+    only takes over once the plot draws. The one exception is the pause's
+    pen-height test (set_live_pen_heights), which exists to try the job's."""
     return config.PEN_POS_UP_DEFAULT, config.PEN_POS_DOWN_DEFAULT
 
 
@@ -1027,7 +1034,7 @@ def manual_pen(raise_pen: bool) -> None:
     ad = axidraw.AxiDraw()
     ad.interactive()
     ad.options.model = config.PLOTTER_MODEL
-    ad.options.pen_pos_up, ad.options.pen_pos_down = _active_pen_heights()
+    ad.options.pen_pos_up, ad.options.pen_pos_down = _manual_pen_heights()
     if not ad.connect():
         raise RuntimeError("Could not connect to the plotter. Check that it is powered on and plugged in.")
     try:
@@ -1047,6 +1054,16 @@ def manual_pen(raise_pen: bool) -> None:
         ad.disconnect()
 
 
+def _raise_pen_to_default() -> None:
+    """At a pen-change pause, bring the pen to the default up height — the
+    stage just finished left it at its own pen's — so every pen is swapped
+    and fitted at the same height. Best effort: the pause stands either way."""
+    try:
+        manual_pen(raise_pen=True)
+    except Exception:
+        log.exception("could not raise the pen to the default height at the pause")
+
+
 def manual_motors(enable: bool) -> None:
     """Enable or disable the XY stepper motors outside of a plot. Disabling
     lets the carriage be moved by hand (e.g. to home it manually or clear a
@@ -1059,7 +1076,7 @@ def manual_motors(enable: bool) -> None:
     ad = axidraw.AxiDraw()
     ad.interactive()
     ad.options.model = config.PLOTTER_MODEL
-    ad.options.pen_pos_up, ad.options.pen_pos_down = _active_pen_heights()
+    ad.options.pen_pos_up, ad.options.pen_pos_down = _manual_pen_heights()
     if not ad.connect():
         raise RuntimeError("Could not connect to the plotter. Check that it is powered on and plugged in.")
     try:
@@ -1515,7 +1532,7 @@ def _jog_carriage(dx_mm: float, dy_mm: float) -> None:
     ad.interactive()
     ad.options.model = config.PLOTTER_MODEL
     ad.options.units = 2  # millimeters
-    ad.options.pen_pos_up, ad.options.pen_pos_down = _active_pen_heights()
+    ad.options.pen_pos_up, ad.options.pen_pos_down = _manual_pen_heights()
     _apply_bed_size(ad)
     if not ad.connect():
         raise RuntimeError("Could not connect to the plotter. Check that it is powered on and plugged in.")
@@ -1820,7 +1837,13 @@ def set_live_pen_heights(pen_pos_up: int | None, pen_pos_down: int | None,
     ad = axidraw.AxiDraw()
     ad.interactive()
     ad.options.model = config.PLOTTER_MODEL
-    ad.options.pen_pos_up, ad.options.pen_pos_down = _active_pen_heights()
+    # The upcoming stage's heights: its pen's own override where it has one
+    # (seeded onto the job only once the stage starts), else the job's.
+    job = state.active_job()
+    upcoming = {**job, **_stage_overrides(job["stages"][job["current_stage_index"]])} \
+        if job["current_stage_index"] < len(job["stages"]) else job
+    ad.options.pen_pos_up = upcoming.get("pen_pos_up", config.PEN_POS_UP_DEFAULT)
+    ad.options.pen_pos_down = upcoming.get("pen_pos_down", config.PEN_POS_DOWN_DEFAULT)
     if not ad.connect():
         raise RuntimeError("Could not connect to the plotter. Check that it is powered on and plugged in.")
     try:
@@ -3017,6 +3040,7 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                 # resumes it, giving the user a chance to calibrate, jog the
                 # pen, and nudge the origin first.
                 state.update_job(job_id, status="awaiting_pen_change")
+                _raise_pen_to_default()
                 # Fired here and not beside layer_complete above: this is the
                 # only point that knows a human is actually needed. By now
                 # pause_between_layers and skip_same_pen_pause have both been
@@ -3053,6 +3077,7 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                         # job owns it) stays paused throughout — the
                         # calibration side-plot isn't part of the deliverable.
                         state.update_job(job_id, status="awaiting_pen_change")
+                        _raise_pen_to_default()
                         continue
                     # Plain continue → break out and run the next stage.
                     if camera.is_recording_job(job_id):

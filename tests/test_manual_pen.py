@@ -94,3 +94,17 @@ def test_the_pen_is_still_refused_while_a_plot_is_driving_it(monkeypatch):
     monkeypatch.setattr(plot_worker, "_current_ad", object())
     with pytest.raises(RuntimeError, match="busy"):
         plot_worker.manual_pen(raise_pen=True)
+
+
+def test_the_buttons_use_the_default_height_even_at_a_pen_change(driver, monkeypatch):
+    """A pen is fitted at the Settings default height, idle or between two
+    layers; the job's (or its pen's) own height only applies once it draws."""
+    from app import config, state
+    made = driver(believes_up=True)
+    monkeypatch.setattr(config, "PEN_POS_UP_DEFAULT", 61)
+    monkeypatch.setattr(config, "PEN_POS_DOWN_DEFAULT", 29)
+    monkeypatch.setattr(state, "active_job",
+                        lambda: {"status": "awaiting_pen_change",
+                                 "pen_pos_up": 90, "pen_pos_down": 10})
+    plot_worker.manual_pen(raise_pen=False)
+    assert (made[-1].options.pen_pos_up, made[-1].options.pen_pos_down) == (61, 29)

@@ -112,6 +112,18 @@ def test_run_stage_pushes_every_knob_to_the_driver(run_stage_ad):
     assert ad.params.accel_rate_pu == pytest.approx(60.0 * 40 / 75)
 
 
+def test_run_stage_waits_for_the_queued_moves_before_letting_go(run_stage_ad, monkeypatch):
+    """plot_run returns with the travel home still queued on the EBB. The
+    stage only ends once that has run out, so the pen-change pause's raise to
+    the default height happens with the carriage home, not on the way."""
+    order = []
+    monkeypatch.setattr(plot_worker.serial_utils, "exhaust_queue",
+                        lambda ad: order.append("drain"))
+    monkeypatch.setattr(_FakeAd, "disconnect", lambda self: order.append("disconnect"))
+    plot_worker._run_stage(plot_worker.Path("x.svg"), "plot", _job())
+    assert order == ["drain", "disconnect"]
+
+
 def test_run_stage_falls_back_for_a_pre_feature_job(run_stage_ad, monkeypatch):
     # A job record created before these fields existed carries none of them.
     monkeypatch.setattr(config, "CORNERING_DEFAULT", 10)
