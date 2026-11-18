@@ -1704,37 +1704,44 @@ def manual_jog(dx_mm: float, dy_mm: float, confirm_below_origin: bool = False) -
     with a precise correction and a one-click fix in the UI."""
     with _worker_lock:
         _claim_idle_machine()
-        x, y = state.manual_origin_offset()
-        new_x, new_y = x + dx_mm, y + dy_mm
+        _guarded_jog(dx_mm, dy_mm, confirm_below_origin)
 
-        # The offset is measured from the declared origin, which is also the
-        # bed's own zero (see set_origin), so it is already a bed coordinate.
-        # Past the far edge the carriage hits its own end stops, so it's a
-        # hard refusal, as is a move too long for the driver to execute in
-        # full (see _move_fits_bed). The offset is true/physical mm, so on a
-        # skewed machine the real motor-space position is it run through the
-        # same correction _jog_carriage applies — see the same note in
-        # nudge_origin.
-        skew_machine = config.active_machine()
-        motor_x, motor_y = axis_skew.skew_delta(
-            new_x, new_y,
-            skew_machine["skew_deg"], skew_machine.get("skew_true_axis", "x"))
-        bed_w_mm, bed_h_mm = machine_bounds_mm()
-        if (motor_x > bed_w_mm or motor_y > bed_h_mm
-                or not _move_fits_bed(dx_mm, dy_mm)):
-            raise RuntimeError("Jog rejected: would move past the machine bed edge.")
-        if (new_x < 0 or new_y < 0) and not confirm_below_origin:
-            raise RuntimeError("Jog would go above or left of the origin")
 
-        # Move first, record second. The offset is what the readout shows,
-        # what the pre-flight check measures and what Return to Origin walks
-        # back, so recording a move the plotter refused (powered off, cable
-        # pulled — _jog_carriage raises) would point all three at a place the
-        # carriage never went, and Return to Origin would then drive it that
-        # far away from the real origin. manual_jog_home has always been this
-        # way round; these two were not.
-        _jog_carriage(dx_mm, dy_mm)
-        state.set_manual_origin_offset(new_x, new_y)
+def _guarded_jog(dx_mm: float, dy_mm: float, confirm_below_origin: bool) -> None:
+    """manual_jog's guards, move and bookkeeping, without its idle claim — so
+    the worker thread can park the carriage at the end of its own run (see
+    _park_after_completion), when the claim would refuse it for being alive."""
+    x, y = state.manual_origin_offset()
+    new_x, new_y = x + dx_mm, y + dy_mm
+
+    # The offset is measured from the declared origin, which is also the
+    # bed's own zero (see set_origin), so it is already a bed coordinate.
+    # Past the far edge the carriage hits its own end stops, so it's a
+    # hard refusal, as is a move too long for the driver to execute in
+    # full (see _move_fits_bed). The offset is true/physical mm, so on a
+    # skewed machine the real motor-space position is it run through the
+    # same correction _jog_carriage applies — see the same note in
+    # nudge_origin.
+    skew_machine = config.active_machine()
+    motor_x, motor_y = axis_skew.skew_delta(
+        new_x, new_y,
+        skew_machine["skew_deg"], skew_machine.get("skew_true_axis", "x"))
+    bed_w_mm, bed_h_mm = machine_bounds_mm()
+    if (motor_x > bed_w_mm or motor_y > bed_h_mm
+            or not _move_fits_bed(dx_mm, dy_mm)):
+        raise RuntimeError("Jog rejected: would move past the machine bed edge.")
+    if (new_x < 0 or new_y < 0) and not confirm_below_origin:
+        raise RuntimeError("Jog would go above or left of the origin")
+
+    # Move first, record second. The offset is what the readout shows,
+    # what the pre-flight check measures and what Return to Origin walks
+    # back, so recording a move the plotter refused (powered off, cable
+    # pulled — _jog_carriage raises) would point all three at a place the
+    # carriage never went, and Return to Origin would then drive it that
+    # far away from the real origin. manual_jog_home has always been this
+    # way round; these two were not.
+    _jog_carriage(dx_mm, dy_mm)
+    state.set_manual_origin_offset(new_x, new_y)
 
 
 def set_origin() -> None:
@@ -1798,6 +1805,46 @@ def jog_to_paper_origin() -> None:
     py = machine.get("paper_origin_y_mm", 0.0)
     x, y = state.manual_origin_offset()
     manual_jog(px - x, py - y)
+
+
+# How far short of the bed's far corner the park position stops, so the
+# carriage never runs into its own end stops there.
+PARK_MARGIN_MM = 10.0
+
+
+def _park_target() -> tuple[float, float]:
+    """The bed corner opposite the origin, PARK_MARGIN_MM in from both edges,
+    measured from the declared origin like every other carriage position."""
+    bed_w_mm, bed_h_mm = machine_bounds_mm()
+    return (max(0.0, bed_w_mm - PARK_MARGIN_MM),
+            max(0.0, bed_h_mm - PARK_MARGIN_MM))
+
+
+def jog_to_park() -> None:
+    """Walk the carriage to the far corner of the bed (see _park_target), out
+    of the way of the sheet. An absolute spot, like jog_to_paper_origin, and
+    composed out of manual_jog for the same guards. It leaves the manual jog
+    pointing at the corner, so the next plot would start there — the ⇱ or ⌂
+    button brings it back first, and _run_job's pre-flight refuses a plot
+    whose ink the corner would push off the bed."""
+    tx, ty = _park_target()
+    x, y = state.manual_origin_offset()
+    manual_jog(tx - x, ty - y)
+
+
+def _park_after_completion(job_id: str) -> None:
+    """The job's park_on_complete option: jog_to_park from the worker thread
+    itself, once the plot is done. Best-effort like
+    _disable_motors_after_completion — a failure is logged, and since the move
+    is recorded only once it happened, a refused park leaves the bookkeeping
+    pointing where the carriage really is."""
+    try:
+        tx, ty = _park_target()
+        with _worker_lock:
+            x, y = state.manual_origin_offset()
+            _guarded_jog(tx - x, ty - y, False)
+    except Exception:
+        log.exception("could not park the carriage after job %s completed", job_id)
 
 
 def manual_jog_home() -> None:
@@ -2811,6 +2858,7 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
     _run_absorb_scale = _absorb_scale_for_run(job) if job else 1.0
     _run_crop_to_paper = _crop_to_paper_for_run(job) if job else False
     want_motor_disable = bool(job and job.get("disable_motors_on_complete"))
+    want_park = bool(job and job.get("park_on_complete"))
 
     # Origin nudge is session-only: whatever the pen-change pauses in this run
     # accumulated is undone as soon as the run ends (completed/cancelled/
@@ -2824,15 +2872,20 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
         _clear_side_action_state()
         if camera.is_recording_job(job_id):
             camera.stop_recording()
-        # Last thing, after the nudge walk-back above has done any moving of its
-        # own: cut motor torque if the job asked for it and actually finished
-        # (not on cancel/failure). The job record is gone by now when
-        # delete_on_complete also fired — that only happens on the completed
-        # path, so a missing job means completed.
-        if want_motor_disable:
+        # Last things, after the nudge walk-back above has done any moving of
+        # its own, and only if the job actually finished (not on cancel/
+        # failure): park the carriage at the far corner, then cut motor torque
+        # there — that order, so the motors are not cut before the park move.
+        # The job record is gone by now when delete_on_complete also fired —
+        # that only happens on the completed path, so a missing job means
+        # completed.
+        if want_park or want_motor_disable:
             done = state.get_job(job_id)
             if done is None or done.get("status") == "completed":
-                _disable_motors_after_completion(job_id)
+                if want_park:
+                    _park_after_completion(job_id)
+                if want_motor_disable:
+                    _disable_motors_after_completion(job_id)
 
 
 def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:

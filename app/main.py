@@ -1227,6 +1227,7 @@ class JobCreate(_OptimizeCreateFields, _GridCreateFields):
     skip_same_pen_pause: bool = False
     delete_on_complete: bool = False
     disable_motors_on_complete: bool = False
+    park_on_complete: bool = False
     paper_width_mm: float
     paper_height_mm: float
     margin_top_mm: float = 0.0
@@ -1334,6 +1335,7 @@ class SettingsUpdate(BaseModel):
     layer_mode_default: Literal["layer", "group", "pen"] | None = None
     delete_on_complete_default: bool | None = None
     disable_motors_on_complete_default: bool | None = None
+    park_on_complete_default: bool | None = None
     speed_pendown_default: int | None = Field(None, ge=1, le=110)
     speed_penup_default: int | None = Field(None, ge=1, le=110)
     acceleration_default: int | None = Field(None, ge=1, le=100)
@@ -1458,7 +1460,8 @@ _NON_NULLABLE_JOB_FIELDS = frozenset({
     "transform_offset_x_mm", "transform_offset_y_mm",
     "transform_mirror_x", "transform_mirror_y",
     "fit_content", "pause_between_layers", "skip_same_pen_pause", "layer_mode",
-    "delete_on_complete", "disable_motors_on_complete", "record_plot",
+    "delete_on_complete", "disable_motors_on_complete", "park_on_complete",
+    "record_plot",
     "layer_selections", "layer_styles",
     "optimize_svg", "optimize_svg_tolerance_mm", "optimize_svg_linemerge",
     "optimize_svg_linesimplify", "optimize_svg_linesort", "optimize_svg_reloop",
@@ -1527,6 +1530,7 @@ class JobUpdate(_OptimizeOptionalFields, _GridOptionalFields):
     skip_same_pen_pause: bool | None = None
     delete_on_complete: bool | None = None
     disable_motors_on_complete: bool | None = None
+    park_on_complete: bool | None = None
     paper_width_mm: float | None = None
     paper_height_mm: float | None = None
     margin_top_mm: float | None = None
@@ -1929,6 +1933,7 @@ class ApiJobMetadata(_OptimizeOptionalFields, _GridOptionalFields):
     skip_same_pen_pause: bool | None = None
     delete_on_complete: bool | None = None
     disable_motors_on_complete: bool | None = None
+    park_on_complete: bool | None = None
     speed_pendown: int | None = None
     speed_penup: int | None = None
     acceleration: int | None = None
@@ -2082,6 +2087,7 @@ async def api_create_job(file: UploadFile = File(...),
         "delete_on_complete": pick(meta.delete_on_complete, config.DELETE_ON_COMPLETE_DEFAULT),
         "disable_motors_on_complete": pick(meta.disable_motors_on_complete,
                                            config.DISABLE_MOTORS_ON_COMPLETE_DEFAULT),
+        "park_on_complete": pick(meta.park_on_complete, config.PARK_ON_COMPLETE_DEFAULT),
         "paper_width_mm": paper_width_mm,
         "paper_height_mm": paper_height_mm,
         "margin_top_mm": 0.0,
@@ -2705,6 +2711,20 @@ def pen_jog_paper_origin():
 @app.post("/api/v1/pen/jog-paper-origin", dependencies=[Depends(require_api_key)])
 def api_pen_jog_paper_origin():
     return pen_jog_paper_origin()
+
+
+@app.post("/pen/jog-park")
+def pen_jog_park():
+    try:
+        plot_worker.jog_to_park()
+    except RuntimeError as e:
+        raise _worker_error(e)
+    return {"ok": True}
+
+
+@app.post("/api/v1/pen/jog-park", dependencies=[Depends(require_api_key)])
+def api_pen_jog_park():
+    return pen_jog_park()
 
 
 @app.post("/pen/set-origin")

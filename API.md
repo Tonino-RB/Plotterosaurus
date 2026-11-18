@@ -76,6 +76,7 @@ All fields are optional. Unspecified booleans, speeds, and `selected` flags fall
   "skip_same_pen_pause": false,       // With pause_between_layers on: don't pause between consecutive layers whose stroke colour and width match (same pen — nothing to swap).
   "delete_on_complete":   false,      // Auto-remove the job and its uploaded SVG once complete.
   "disable_motors_on_complete": false, // Cut motor torque once the plot finishes back at the origin, so the steppers don't sit warm.
+  "park_on_complete":     false,      // Once the plot finishes, walk the carriage to the bed's far corner (10 mm in), before any motor disable.
 
   // Request-only directive (not stored on the job record). When `true` AND
   // no other job is in a runnable or in-progress state (ready / paused /
@@ -240,6 +241,7 @@ Layer types are decorative — the icon is shown in the layer list:
   "skip_same_pen_pause": false,       // From server-side defaults (Settings).
   "delete_on_complete": false,
   "disable_motors_on_complete": false,
+  "park_on_complete": false,
   "speed_pendown": 25,
   "speed_penup": 75,
   "acceleration": 75,
@@ -442,6 +444,7 @@ Editable fields:
 | `pause_between_layers`, `delete_on_complete` | bool | `pause_between_layers` pauses only resume via `/queue/continue`, never the physical button — see the note under Queue control. |
 | `skip_same_pen_pause` | bool | With `pause_between_layers` on, suppresses the pause between consecutive layers whose stroke colour and width both match (same pen, so nothing to swap). Colour/width are read from the un-optimized source; a layer whose pen can't be resolved keeps its pause. |
 | `disable_motors_on_complete` | bool | After the plot finishes and returns to the origin, cut torque to the XY steppers so they don't sit warm. Only on natural completion — not on cancel or failure. |
+| `park_on_complete` | bool | After the plot finishes, walk the carriage to the bed's far corner (as `/pen/jog-park`). Runs before `disable_motors_on_complete`, so the motors are cut there. Only on natural completion. |
 | `optimize_svg` | bool | Run the vpype optimization pipeline before planning. |
 | `optimize_svg_tolerance_mm` | number | 0.01–10.0 |
 | `optimize_svg_linemerge`, `optimize_svg_linesimplify`, `optimize_svg_linesort`, `optimize_svg_reloop` | bool | Per-step toggles for the vpype pipeline. |
@@ -540,6 +543,7 @@ Returns the current snapshot. The `api_key` is never echoed back — clients alr
   "layer_mode_default": "layer",                // "layer" | "group" | "pen" — new jobs' layer grouping
   "delete_on_complete_default": false,
   "disable_motors_on_complete_default": false,  // Default for a new job's disable-motors-on-complete checkbox
+  "park_on_complete_default": false,            // Default for a new job's park-at-the-far-corner checkbox
   "speed_pendown_default": 25,                  // 1–110
   "speed_penup_default": 75,                    // 1–110
   "acceleration_default": 75,                   // 1–100 — pen-down acceleration
@@ -646,6 +650,7 @@ Body is sparse JSON — only the fields you send are applied. Returns the new sn
 | `layer_mode_default` | `"layer"` \| `"group"` \| `"pen"` |
 | `delete_on_complete_default` | bool |
 | `disable_motors_on_complete_default` | bool |
+| `park_on_complete_default` | bool |
 | `speed_pendown_default` | int 1–110 |
 | `speed_penup_default` | int 1–110 |
 | `acceleration_default` | int 1–100 — pen-down acceleration |

@@ -402,6 +402,93 @@ def test_the_paper_origin_jog_is_never_asked_to_confirm_going_behind_the_origin(
     assert state.manual_origin_offset() == (6.0, 6.0)
 
 
+# Park at the far corner -------------------------------------------------------
+#
+# The bed corner opposite the origin, PARK_MARGIN_MM in from both edges — an
+# absolute spot like the paper origin, composed out of manual_jog for the same
+# guards. Pressed by hand, or run by the worker itself at the end of a job.
+
+def test_park_lands_on_the_far_corner_less_the_margin_whatever_it_started_from(idle):
+    bed_w, bed_h = plot_worker.machine_bounds_mm()
+    plot_worker.manual_jog(40.0, 10.0)
+    idle.clear()
+    plot_worker.jog_to_park()
+    target = (bed_w - plot_worker.PARK_MARGIN_MM, bed_h - plot_worker.PARK_MARGIN_MM)
+    assert idle == [(target[0] - 40.0, target[1] - 10.0)]
+    assert pair() == (target, (0.0, 0.0))
+
+
+def test_pressing_park_twice_leaves_the_carriage_where_it_was(idle):
+    plot_worker.jog_to_park()
+    first = state.manual_origin_offset()
+    plot_worker.jog_to_park()
+    assert state.manual_origin_offset() == first
+
+
+def test_park_is_idle_only(idle):
+    job = state.add_job(dict(JOB, svg_id="mo4"))
+    state.update_job(job["job_id"], status="plotting")
+    state.set_active(job["job_id"])
+    try:
+        with pytest.raises(RuntimeError, match="only available while idle"):
+            plot_worker.jog_to_park()
+        assert idle == []
+    finally:
+        state.set_active(None)
+        state.remove_job(job["job_id"])
+
+
+@pytest.fixture
+def finished_run(idle, monkeypatch):
+    """Runs _run_staged_loop around a stub that ends the job with the given
+    status; yields a function doing that and returning the event log, where
+    carriage moves and the motor cut land in the order they happened."""
+    events = idle
+    monkeypatch.setattr(plot_worker, "_disable_motors_after_completion",
+                        lambda job_id: events.append("motors off"))
+    jobs = []
+
+    def run(final_status, **options):
+        job = state.add_job(dict(JOB, svg_id="mo5", **options))
+        jobs.append(job["job_id"])
+        state.update_job(job["job_id"], status="plotting")
+        monkeypatch.setattr(
+            plot_worker, "_run_staged_loop_impl",
+            lambda job_id, svg_path, first_mode: state.update_job(job_id, status=final_status))
+        plot_worker._run_staged_loop(job["job_id"], main.UPLOAD_DIR / "mo.svg", "plot")
+        return events
+
+    yield run
+    for job_id in jobs:
+        state.remove_job(job_id)
+
+
+def test_a_finished_job_parks_then_cuts_the_motors_there(finished_run):
+    bed_w, bed_h = plot_worker.machine_bounds_mm()
+    m = plot_worker.PARK_MARGIN_MM
+    events = finished_run("completed", park_on_complete=True,
+                          disable_motors_on_complete=True)
+    assert events == [(bed_w - m, bed_h - m), "motors off"]
+    assert state.manual_origin_offset() == (bed_w - m, bed_h - m)
+
+
+def test_a_failed_job_does_not_park(finished_run):
+    assert finished_run("failed", park_on_complete=True) == []
+    assert state.manual_origin_offset() == (0.0, 0.0)
+
+
+def test_a_job_without_the_option_does_not_park(finished_run):
+    assert finished_run("completed") == []
+
+
+def test_a_park_the_plotter_refused_still_cuts_the_motors(finished_run, monkeypatch):
+    monkeypatch.setattr(plot_worker, "_jog_carriage", boom)
+    events = finished_run("completed", park_on_complete=True,
+                          disable_motors_on_complete=True)
+    assert events == ["motors off"]
+    assert state.manual_origin_offset() == (0.0, 0.0)
+
+
 # Skew correction --------------------------------------------------------------
 #
 # On a machine with a nonzero axis-skew angle, plotted artwork already gets

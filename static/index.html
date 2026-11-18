@@ -132,6 +132,7 @@
         <div class="jog-actions">
           <button id="jog-move-btn" type="button" class="jog-action-btn" data-i18n="controls.move" title="Move" aria-label="Move" data-i18n-title="controls.move" data-i18n-aria-label="controls.move">Move</button>
           <button id="jog-shortcut-btn" type="button" class="jog-action-btn jog-shortcut-btn" title="Jog to paper origin" aria-label="Jog to paper origin" data-i18n-title="a11y.jog_paper_origin" data-i18n-aria-label="a11y.jog_paper_origin">⇱</button>
+          <button id="jog-park-btn" type="button" class="jog-action-btn jog-park-btn" title="Park at the far corner" aria-label="Park at the far corner" data-i18n-title="a11y.jog_park" data-i18n-aria-label="a11y.jog_park">⇲</button>
           <button id="jog-home-btn" type="button" class="jog-action-btn jog-home-btn" title="Return to Origin" aria-label="Return to origin" data-i18n-title="a11y.jog_home" data-i18n-aria-label="a11y.jog_home">⌂</button>
           <button id="jog-origin-btn" type="button" class="jog-action-btn jog-origin-btn" title="Set origin here" aria-label="Set origin here" data-i18n-title="a11y.jog_set_origin" data-i18n-aria-label="a11y.jog_set_origin">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -573,6 +574,10 @@
           <label class="inline-check">
             <input type="checkbox" id="settings-disable-motors-on-complete" />
             <span data-i18n="job.disable_motors_on_complete">Disable motors on completion (once back at the origin, so they don't overheat)</span>
+          </label>
+          <label class="inline-check">
+            <input type="checkbox" id="settings-park-on-complete" />
+            <span data-i18n="job.park_on_complete">Park at the far corner on completion (10 mm in from the edges, before any motor disable)</span>
           </label>
         </div>
       </section>
@@ -1811,6 +1816,10 @@
                   <label class="inline-check">
                     <input type="checkbox" class="disable-motors-on-complete" />
                     <span data-i18n="job.disable_motors_on_complete">Disable motors on completion (once back at the origin, so they don't overheat)</span>
+                  </label>
+                  <label class="inline-check">
+                    <input type="checkbox" class="park-on-complete" />
+                    <span data-i18n="job.park_on_complete">Park at the far corner on completion (10 mm in from the edges, before any motor disable)</span>
                   </label>
                   <div class="camera-job-options" hidden>
                     <label class="inline-check">

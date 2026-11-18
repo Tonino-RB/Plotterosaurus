@@ -33,6 +33,7 @@ const jogYInput = $("jog-y-input");
 const jogMoveBtn = $("jog-move-btn");
 const jogShortcutBtn = $("jog-shortcut-btn");
 const jogHomeBtn = $("jog-home-btn");
+const jogParkBtn = $("jog-park-btn");
 const jogOriginBtn = $("jog-origin-btn");
 const calibrationFileRow = $("calibration-file-row");
 const calibrationFileSelect = $("calibration-file-select");
@@ -427,6 +428,7 @@ let appSettings = {
   skip_same_pen_pause_default: false,
   delete_on_complete_default: false,
   disable_motors_on_complete_default: false,
+  park_on_complete_default: false,
   speed_pendown_default: 25,
   speed_penup_default: 75,
   acceleration_default: 75,
@@ -789,6 +791,7 @@ function buildJobPayload(svg, fallbackName) {
       skip_same_pen_pause: appSettings.skip_same_pen_pause_default,
       delete_on_complete: appSettings.delete_on_complete_default,
       disable_motors_on_complete: appSettings.disable_motors_on_complete_default,
+      park_on_complete: appSettings.park_on_complete_default,
       paper_width_mm: w,
       paper_height_mm: h,
       margin_top_mm: 0,
@@ -1877,6 +1880,7 @@ function createCardForJob(job) {
   applySkipSamePenPauseStyle(card);
   card.querySelector(".delete-on-complete").checked = !!job.delete_on_complete;
   card.querySelector(".disable-motors-on-complete").checked = !!job.disable_motors_on_complete;
+  card.querySelector(".park-on-complete").checked = !!job.park_on_complete;
   card.querySelector(".camera-job-options").hidden = !appSettings.camera_enabled;
   card.querySelector(".record-plot").checked = !!job.record_plot;
   card.querySelector(".record-plot-options").hidden = !job.record_plot;
@@ -1971,6 +1975,7 @@ function createCardForJob(job) {
   card.querySelector(".skip-same-pen-pause").addEventListener("change", () => queueCardUpdate(card));
   card.querySelector(".delete-on-complete").addEventListener("change", () => queueCardUpdate(card));
   card.querySelector(".disable-motors-on-complete").addEventListener("change", () => queueCardUpdate(card));
+  card.querySelector(".park-on-complete").addEventListener("change", () => queueCardUpdate(card));
   card.querySelector(".record-plot").addEventListener("change", () => {
     card.querySelector(".record-plot-options").hidden = !card.querySelector(".record-plot").checked;
     queueCardUpdate(card);
@@ -4808,6 +4813,7 @@ async function sendCardUpdate(card, pending) {
     updates.skip_same_pen_pause = card.querySelector(".skip-same-pen-pause").checked;
     updates.delete_on_complete = card.querySelector(".delete-on-complete").checked;
     updates.disable_motors_on_complete = card.querySelector(".disable-motors-on-complete").checked;
+    updates.park_on_complete = card.querySelector(".park-on-complete").checked;
     updates.record_plot = card.querySelector(".record-plot").checked;
     updates.record_mode = card.querySelector(".record-mode").value;
     updates.record_timelapse_interval_s = parseFloat(card.querySelector(".record-timelapse-interval").value) || 5;
@@ -5302,6 +5308,19 @@ jogShortcutBtn.addEventListener("click", async () => {
   }
 });
 
+// The far corner of the bed, 10 mm in from both edges, out of the way of the
+// sheet (see plot_worker.jog_to_park). Absolute like ⇱, so a second press
+// moves nothing; the next plot wants ⇱ or ⌂ first.
+jogParkBtn.addEventListener("click", async () => {
+  try {
+    const res = await fetch("/pen/jog-park", { method: "POST" });
+    if (!res.ok) throw new Error(await readErr(res));
+    flashJogResult(jogParkBtn, true);
+  } catch (e) {
+    flashJogResult(jogParkBtn, false);
+  }
+});
+
 jogHomeBtn.addEventListener("click", async () => {
   try {
     const res = await fetch("/pen/jog-home", { method: "POST" });
@@ -5695,6 +5714,7 @@ function applyTopControls() {
   jogMoveBtn.disabled = jogDisabled;
   jogShortcutBtn.disabled = jogDisabled;
   jogHomeBtn.disabled = jogDisabled;
+  jogParkBtn.disabled = jogDisabled;
   jogOriginBtn.disabled = jogDisabled;
   jogXReadout.textContent = (s.manual_origin_offset_x_mm ?? 0).toFixed(1);
   jogYReadout.textContent = (s.manual_origin_offset_y_mm ?? 0).toFixed(1);
@@ -6015,6 +6035,7 @@ const settingsPauseBetweenLayers = $("settings-pause-between-layers");
 const settingsSkipSamePenPause = $("settings-skip-same-pen-pause");
 const settingsDeleteOnComplete = $("settings-delete-on-complete");
 const settingsDisableMotorsOnComplete = $("settings-disable-motors-on-complete");
+const settingsParkOnComplete = $("settings-park-on-complete");
 const settingsSpeedPendown = $("settings-speed-pendown");
 const settingsSpeedPenup = $("settings-speed-penup");
 const settingsAccel = $("settings-accel");
@@ -6170,6 +6191,7 @@ function applyAppSettings(data) {
     skip_same_pen_pause_default: data.skip_same_pen_pause_default ?? appSettings.skip_same_pen_pause_default,
     delete_on_complete_default: data.delete_on_complete_default ?? appSettings.delete_on_complete_default,
     disable_motors_on_complete_default: data.disable_motors_on_complete_default ?? appSettings.disable_motors_on_complete_default,
+    park_on_complete_default: data.park_on_complete_default ?? appSettings.park_on_complete_default,
     speed_pendown_default: data.speed_pendown_default ?? appSettings.speed_pendown_default,
     speed_penup_default: data.speed_penup_default ?? appSettings.speed_penup_default,
     acceleration_default: data.acceleration_default ?? appSettings.acceleration_default,
@@ -6312,6 +6334,7 @@ async function openSettings() {
     settingsSkipSamePenPause.checked = data.skip_same_pen_pause_default ?? false;
     settingsDeleteOnComplete.checked = data.delete_on_complete_default ?? false;
     settingsDisableMotorsOnComplete.checked = data.disable_motors_on_complete_default ?? false;
+    settingsParkOnComplete.checked = data.park_on_complete_default ?? false;
     settingsSpeedPendown.value = String(rateFromStored("speed_pendown", data.speed_pendown_default ?? 25));
     settingsSpeedPenup.value = String(rateFromStored("speed_penup", data.speed_penup_default ?? 75));
     settingsAccel.value = String(rateFromStored("acceleration", data.acceleration_default ?? 75));
@@ -6371,6 +6394,7 @@ async function saveSettings() {
       skip_same_pen_pause_default: settingsSkipSamePenPause.checked,
       delete_on_complete_default: settingsDeleteOnComplete.checked,
       disable_motors_on_complete_default: settingsDisableMotorsOnComplete.checked,
+      park_on_complete_default: settingsParkOnComplete.checked,
       speed_pendown_default: rateToStored("speed_pendown", parseFloat(settingsSpeedPendown.value)),
       speed_penup_default: rateToStored("speed_penup", parseFloat(settingsSpeedPenup.value)),
       acceleration_default: rateToStored("acceleration", parseFloat(settingsAccel.value)),
