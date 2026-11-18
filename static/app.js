@@ -5660,6 +5660,23 @@ const PHONE_LIVE_KNOBS = [
   [".accel-penup", "speed.accel_penup_label"],
 ];
 
+// renderPhoneRun runs on every broadcast, and every second while plotting.
+// Replacing a button under a finger that is mid-tap loses the tap, so each
+// section is rebuilt only when what it shows has changed: `key` describes it.
+function phoneRebuild(el, key, build) {
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.replaceChildren();
+  build();
+}
+
+// What a row of proxies shows: each source button's label, title and state.
+// The language is in it too, since a switch relabels everything.
+function phoneProxyKey(srcs) {
+  return JSON.stringify([document.documentElement.lang,
+    srcs.map((b) => [b.id || b.className, b.textContent.trim(), b.title, b.disabled])]);
+}
+
 // A button that presses a real one and wears its label and its state.
 function phoneProxy(src, className) {
   const b = document.createElement("button");
@@ -5770,11 +5787,10 @@ function renderPhoneRun() {
   }
 
   const sec = phoneRun.querySelector(".pr-secondary");
-  sec.replaceChildren();
-  for (const src of phoneSecondaryOrder()) {
-    if (!src || src.hidden) continue;
-    sec.appendChild(phoneProxy(src, src.className || "neutral"));
-  }
+  const secSrcs = phoneSecondaryOrder().filter((b) => b && !b.hidden);
+  phoneRebuild(sec, phoneProxyKey(secSrcs), () => {
+    for (const src of secSrcs) sec.appendChild(phoneProxy(src, src.className || "neutral"));
+  });
 
   // The live knobs. Mirrors of the card's own inputs rather than a second set
   // of controls: each one writes to the card input and fires the event the
@@ -5837,8 +5853,9 @@ function renderPhoneRun() {
   const files = Array.from(calibrationFileRow.querySelectorAll("button[data-filename]"));
   cal.hidden = !atPause || files.length === 0;
   if (!cal.hidden) {
-    rows.replaceChildren();
-    for (const src of files) rows.appendChild(phoneProxy(src, "neutral"));
+    phoneRebuild(rows, phoneProxyKey(files), () => {
+      for (const src of files) rows.appendChild(phoneProxy(src, "neutral"));
+    });
   }
 
   // The queue: what is waiting, and the reordering that decides which of them
@@ -5848,8 +5865,20 @@ function renderPhoneRun() {
   queueWrap.hidden = busy;
   if (!busy) {
     const list = phoneRun.querySelector(".pr-queue-list");
-    list.replaceChildren();
-    for (const job of s.queue) {
+    // The per-job actions belong to the row: reordering and removing are
+    // things you do to an item in a list.
+    const rows = s.queue.map((job) => {
+      const jobCard = cardEls.get(job.job_id);
+      const acts = jobCard
+        ? PHONE_JOB_ACTIONS.map((sel) => jobCard.querySelector(sel)).filter((b) => b && !b.hidden)
+        : [];
+      return { job, acts };
+    });
+    const queueKey = JSON.stringify(rows.map(({ job, acts }) => [
+      job.job_id, job.status, job.name || job.filename || "", job.paper_size_name || "",
+      Math.round(job.estimated_total_seconds || 0), job.job_id === s.active_id,
+      phoneProxyKey(acts)]));
+    phoneRebuild(list, queueKey, () => rows.forEach(({ job, acts: jobActs }) => {
       const li = document.createElement("li");
       li.className = "pr-job";
       li.classList.toggle("active", job.job_id === s.active_id);
@@ -5871,21 +5900,14 @@ function renderPhoneRun() {
 
       li.append(name, chip, meta);
 
-      // The per-job actions belong to the row: reordering and removing are
-      // things you do to an item in a list.
-      const jobCard = cardEls.get(job.job_id);
-      if (jobCard) {
+      if (jobActs.length) {
         const acts = document.createElement("span");
         acts.className = "pr-job-actions";
-        for (const sel of PHONE_JOB_ACTIONS) {
-          const src = jobCard.querySelector(sel);
-          if (!src || src.hidden) continue;
-          acts.appendChild(phoneProxy(src, "icon-btn"));
-        }
-        if (acts.childElementCount) li.appendChild(acts);
+        for (const src of jobActs) acts.appendChild(phoneProxy(src, "icon-btn"));
+        li.appendChild(acts);
       }
       list.appendChild(li);
-    }
+    }));
     phoneRun.querySelector(".pr-queue-empty").hidden = s.queue.length > 0;
   }
 
@@ -5899,13 +5921,17 @@ function renderPhoneRun() {
   machine.hidden = penBusy;
   if (!machine.hidden) {
     const grid = phoneRun.querySelector(".pr-machine-grid");
-    grid.replaceChildren();
-    for (const src of phoneMachineBtns()) grid.appendChild(phoneProxy(src, "neutral"));
+    const machineSrcs = phoneMachineBtns();
+    phoneRebuild(grid, phoneProxyKey(machineSrcs), () => {
+      for (const src of machineSrcs) grid.appendChild(phoneProxy(src, "neutral"));
+    });
     const jog = phoneRun.querySelector(".pr-machine-jog");
     jog.hidden = !jogIdle;
     if (jogIdle) {
-      jog.replaceChildren();
-      for (const src of phoneJogBtns()) jog.appendChild(phoneProxy(src, "neutral pr-jog-btn"));
+      const jogSrcs = phoneJogBtns();
+      phoneRebuild(jog, phoneProxyKey(jogSrcs), () => {
+        for (const src of jogSrcs) jog.appendChild(phoneProxy(src, "neutral pr-jog-btn"));
+      });
     }
   }
 
