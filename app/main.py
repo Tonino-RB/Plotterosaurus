@@ -1284,12 +1284,19 @@ class PenProfile(BaseModel):
 
     stroke_width_mm is optional: omitted, a pen covers a whole
     family (same speed/accel/etc, different nibs) and leaves whatever width a
-    layer already has alone when applied, instead of forcing one."""
+    layer already has alone when applied, instead of forcing one.
+
+    origin_offset_x_mm / _y_mm are optional too, and only count as a pair: a
+    signed correction so this pen's tip, not its carriage, lands on the paper
+    origin. A run shifts the carriage by it when a layer drawn with this pen
+    starts (see plot_worker._apply_stage_pen_offset)."""
     id: str | None = None
     name: str = Field(..., min_length=1, max_length=60)
     stroke_width_mm: float | None = Field(None, gt=0)
     color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
     variants: list[PenVariant] | None = None
+    origin_offset_x_mm: float | None = None
+    origin_offset_y_mm: float | None = None
     speed_pendown: int = Field(..., ge=1, le=110)
     speed_penup: int = Field(..., ge=1, le=110)
     acceleration: int = Field(..., ge=1, le=100)

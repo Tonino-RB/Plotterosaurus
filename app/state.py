@@ -572,8 +572,6 @@ def manual_origin_offset() -> tuple[float, float]:
     return _manual_origin_offset["x_mm"], _manual_origin_offset["y_mm"]
 
 
-
-
 def set_recording(status: str, job_id: str | None) -> None:
     global _recording
     if _recording["status"] == status and _recording["job_id"] == job_id:

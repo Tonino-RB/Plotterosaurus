@@ -11,6 +11,7 @@ External callers keep accessing values as module-level uppercase attributes
 """
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -547,6 +548,21 @@ def _normalize_pen(raw: Any, used_ids: set[str]) -> dict | None:
         if not (stroke_width_mm > 0):
             return None
     out: dict[str, Any] = {"name": name[:_PEN_NAME_MAX], "stroke_width_mm": stroke_width_mm}
+    # Optional origin offset for this pen: a signed correction (mm) added to
+    # the machine's paper origin, for a pen whose body puts its tip slightly
+    # off from where the carriage expects it. The paper origin itself never
+    # moves; only the carriage shifts so this pen's tip lands on it. A pair or
+    # nothing — one axis alone names no correction — so a missing, blank or
+    # unreadable half drops both.
+    try:
+        ox = float(raw.get("origin_offset_x_mm"))
+        oy = float(raw.get("origin_offset_y_mm"))
+    except (TypeError, ValueError):
+        ox = oy = None
+    if ox is None or not (math.isfinite(ox) and math.isfinite(oy)):
+        ox = oy = None
+    out["origin_offset_x_mm"] = ox
+    out["origin_offset_y_mm"] = oy
     for key, (lo, hi) in _PEN_FIELD_RANGES.items():
         try:
             v = int(raw.get(key))
@@ -638,10 +654,28 @@ def _load_pens(data: dict) -> None:
     if isinstance(raw, list):
         used_ids: set[str] = set()
         for item in raw:
-            pen = _normalize_pen_family(item, used_ids)
+            pen = _normalize_pen_family(_migrate_pen_origin(item), used_ids)
             if pen is not None:
                 pens.append(pen)
     PENS = pens
+
+
+def _migrate_pen_origin(raw: Any) -> Any:
+    """A config.json written before pens carried an offset stored an absolute
+    paper_origin_x_mm / _y_mm (the spot ⇱ jogged to). Re-express it as the
+    offset from the active machine's paper origin, so the same pen still lands
+    in the same place. Runs on load only, after _load_machines."""
+    if not isinstance(raw, dict) or "origin_offset_x_mm" in raw:
+        return raw
+    try:
+        x = float(raw.get("paper_origin_x_mm"))
+        y = float(raw.get("paper_origin_y_mm"))
+    except (TypeError, ValueError):
+        return raw
+    machine = active_machine()
+    return {**raw,
+            "origin_offset_x_mm": round(x - machine.get("paper_origin_x_mm", 0.0), 3),
+            "origin_offset_y_mm": round(y - machine.get("paper_origin_y_mm", 0.0), 3)}
 
 
 def _update_pens(pens: Any) -> None:

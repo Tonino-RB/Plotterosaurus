@@ -489,6 +489,127 @@ def test_a_park_the_plotter_refused_still_cuts_the_motors(finished_run, monkeypa
     assert state.manual_origin_offset() == (0.0, 0.0)
 
 
+# Per-pen origin offsets ---------------------------------------------------------
+#
+# A pen may carry a signed offset for a body that puts its tip off from the
+# others. The paper origin never moves, and ⇱ never adds the offset: the run
+# shifts the carriage by it when that pen's stage starts — as a nudge, so the
+# same walk-back returns the carriage when the run ends.
+
+def _family(fid, ox, oy, *variant_ids):
+    return {"id": fid, "name": fid, "origin_offset_x_mm": ox, "origin_offset_y_mm": oy,
+            "variants": [{"id": v, "color": None} for v in variant_ids]}
+
+
+# The offset belongs to the pen family, so both colours of A share it.
+PEN_A = _family("fa", 0.0, 1.0, "pa", "pa2")
+PEN_N = _family("fn", -0.3, -0.2, "pn")
+PEN_BARE = _family("fz", None, None, "pz")
+
+
+@pytest.fixture
+def pens(monkeypatch):
+    monkeypatch.setattr(config, "PENS", [PEN_A, PEN_N, PEN_BARE])
+
+
+def _with_pens(*pen_ids):
+    return dict(JOB, layer_selections=[
+        {"index": i, "label": f"l{chr(97 + i)}", "selected": True, "pen_id": p}
+        for i, p in enumerate(pen_ids)])
+
+
+def _rounded(xy):
+    return tuple(round(v, 6) for v in xy)
+
+
+def test_the_paper_origin_jog_ignores_the_pen_offset(idle, paper_origin, pens, monkeypatch):
+    monkeypatch.setattr(state, "next_ready_job", lambda: _with_pens("pa"))
+    plot_worker.jog_to_paper_origin()
+    assert state.manual_origin_offset() == (6.0, 6.0)
+
+
+@pytest.mark.parametrize("pen_ids, layers, expected", [
+    (("pa",), [0], (0.0, 1.0)),
+    (("pn",), [0], (-0.3, -0.2)),
+    (("pz",), [0], (0.0, 0.0)),
+    ((None,), [0], (0.0, 0.0)),
+    (("gone",), [0], (0.0, 0.0)),
+    (("pa", "pa2"), [0, 1], (0.0, 1.0)),
+    (("pa", "pn"), [0, 1], (0.0, 0.0)),  # one plot_run cannot stand in two places
+])
+def test_a_stage_takes_its_pens_offset(pens, pen_ids, layers, expected):
+    job = _with_pens(*pen_ids)
+    assert plot_worker._stage_pen_offset(job, {"layer_indices": layers}) == expected
+
+
+def test_each_stage_shifts_the_carriage_by_its_pen_and_the_run_walks_it_back(
+        idle, pens, monkeypatch):
+    moves = idle
+    seen = []
+    for name in ("filter_to_layers", "transform_to_paper"):
+        monkeypatch.setattr(plot_worker.svg_utils, name, lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker, "_apply_line_order", lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker.axis_skew, "apply_axis_skew", lambda *a, **k: None)
+
+    def stage(svg, mode, job):
+        seen.append(_rounded(state.origin_nudge()))
+        return plot_worker.STOPPED_COMPLETED, ""
+    monkeypatch.setattr(plot_worker, "_run_stage", stage)
+
+    (main.UPLOAD_DIR / "mo.svg").write_text(SVG)
+    job = state.add_job(dict(_with_pens("pa", "pn", "pz"), svg_id="mo",
+                             pause_between_layers=False))
+    stages = [{"layer_indices": [i], "labels": [str(i)], "status": "pending"}
+              for i in range(3)]
+    state.update_job(job["job_id"], stages=stages, current_stage_index=0,
+                     status="plotting")
+    try:
+        plot_worker._run_staged_loop(job["job_id"], main.UPLOAD_DIR / "mo.svg", "plot")
+        assert state.get_job(job["job_id"])["status"] == "completed"
+        # The paper origin stays put: only the carriage moves, by each pen's
+        # offset relative to the one before, and is back where it began.
+        assert seen == [(0.0, 1.0), (-0.3, -0.2), (0.0, 0.0)]
+        assert [_rounded(m) for m in moves] == [(0.0, 1.0), (-0.3, -1.2), (0.3, 0.2)]
+        assert state.origin_nudge() == (0.0, 0.0)
+        assert state.manual_origin_offset() == (0.0, 0.0)
+    finally:
+        state.remove_job(job["job_id"])
+
+
+def test_a_run_ending_on_an_offset_pen_walks_it_back(idle, pens, monkeypatch):
+    moves = idle
+    job = _with_pens("pn")
+    plot_worker._run_pen_offset = (0.0, 0.0)
+    try:
+        plot_worker._apply_stage_pen_offset(job, {"layer_indices": [0]})
+        plot_worker._undo_origin_nudge()
+    finally:
+        plot_worker._run_pen_offset = (0.0, 0.0)
+    assert [_rounded(m) for m in moves] == [(-0.3, -0.2), (0.3, 0.2)]
+    assert state.origin_nudge() == (0.0, 0.0)
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ({"origin_offset_x_mm": 0.2, "origin_offset_y_mm": -1}, (0.2, -1.0)),
+    ({"origin_offset_x_mm": "", "origin_offset_y_mm": 7}, (None, None)),
+    ({"origin_offset_x_mm": 0.2}, (None, None)),
+    ({}, (None, None)),
+])
+def test_a_pen_offset_is_a_signed_pair_or_nothing(raw, expected):
+    base = {"name": "P", **{k: lo for k, (lo, _) in config._PEN_FIELD_RANGES.items()}}
+    pen = config._normalize_pen({**base, **raw}, set())
+    assert (pen["origin_offset_x_mm"], pen["origin_offset_y_mm"]) == expected
+
+
+def test_a_legacy_absolute_pen_origin_loads_as_an_offset(paper_origin):
+    # config.json written before offsets stored the absolute spot ⇱ went to.
+    raw = {"paper_origin_x_mm": 6.2, "paper_origin_y_mm": 6.9}
+    migrated = config._migrate_pen_origin(raw)
+    assert (migrated["origin_offset_x_mm"], migrated["origin_offset_y_mm"]) == (0.2, 0.9)
+    already = {"origin_offset_x_mm": -0.1, "origin_offset_y_mm": 0.0, **raw}
+    assert config._migrate_pen_origin(already) is already
+
+
 # Skew correction --------------------------------------------------------------
 #
 # On a machine with a nonzero axis-skew angle, plotted artwork already gets

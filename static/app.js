@@ -6124,6 +6124,8 @@ const settingsPenExport = $("settings-penlib-export");
 const settingsPenIoMessage = $("settings-penlib-io-message");
 const settingsPenName = $("settings-penlib-name");
 const settingsPenStrokeWidth = $("settings-penlib-stroke-width");
+const settingsPenOriginX = $("settings-penlib-origin-x");
+const settingsPenOriginY = $("settings-penlib-origin-y");
 const settingsPenVariants = $("settings-penlib-variants");
 const settingsPenVariantAdd = $("settings-penlib-variant-add");
 const settingsPenSpeedPendown = $("settings-penlib-speed-pendown");
@@ -6889,6 +6891,7 @@ function renderPenList() {
   settingsPenDelete.disabled = !has;
   settingsPenVariantAdd.disabled = !has;
   for (const el of [settingsPenName, settingsPenStrokeWidth,
+                     settingsPenOriginX, settingsPenOriginY,
                      ...PEN_LIBRARY_RATE_FIELDS.map(([el]) => el),
                      ...PEN_LIBRARY_PLAIN_FIELDS.map(([el]) => el)]) {
     if (!el) continue;
@@ -6922,6 +6925,8 @@ function loadPenFields() {
   if (!pen) {
     settingsPenName.value = "";
     settingsPenStrokeWidth.value = "";
+    settingsPenOriginX.value = "";
+    settingsPenOriginY.value = "";
     for (const [el] of [...PEN_LIBRARY_RATE_FIELDS, ...PEN_LIBRARY_PLAIN_FIELDS]) el.value = "";
     return;
   }
@@ -6930,6 +6935,8 @@ function loadPenFields() {
   // (see applyPenToLayer), so a null/undefined value shows as an empty box,
   // not "0" or "null".
   settingsPenStrokeWidth.value = pen.stroke_width_mm ?? "";
+  settingsPenOriginX.value = pen.origin_offset_x_mm ?? "";
+  settingsPenOriginY.value = pen.origin_offset_y_mm ?? "";
   applyRateFieldSpecs(penSettingsModal, PEN_LIBRARY_RATE_SEL);
   for (const [el, key] of PEN_LIBRARY_RATE_FIELDS) {
     el.value = String(rateFromStored(key, pen[key]));
@@ -6961,6 +6968,18 @@ function capturePenFields() {
   } else {
     const sw = parseFloat(swRaw);
     if (Number.isFinite(sw) && sw > 0) pen.stroke_width_mm = sw;
+  }
+  // A pair or nothing (see config._normalize_pen): either box left blank or
+  // unreadable clears the pen's offset, so ⇱ uses the machine's paper origin
+  // as is. Signed: a pen can need the carriage either side of it.
+  const ox = parseFloat(settingsPenOriginX.value);
+  const oy = parseFloat(settingsPenOriginY.value);
+  if (Number.isFinite(ox) && Number.isFinite(oy)) {
+    pen.origin_offset_x_mm = ox;
+    pen.origin_offset_y_mm = oy;
+  } else {
+    pen.origin_offset_x_mm = null;
+    pen.origin_offset_y_mm = null;
   }
   for (const [el, key] of PEN_LIBRARY_RATE_FIELDS) {
     const stored = rateToStored(key, parseFloat(el.value));

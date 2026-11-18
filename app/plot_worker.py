@@ -1799,12 +1799,62 @@ def jog_to_paper_origin() -> None:
     that (it declares a new bed zero) — so declaring the origin on the sheet's
     own corner and then pressing this walks a fresh paper_origin away from it.
     The two controls are alternative ways to aim at the same corner, not a
-    sequence."""
+    sequence.
+
+    A pen's origin offset is not added here: the run applies it itself when
+    that pen's stage starts (see _apply_stage_pen_offset), so the carriage
+    waits on the paper origin and nothing is counted twice."""
     machine = config.active_machine()
-    px = machine.get("paper_origin_x_mm", 0.0)
-    py = machine.get("paper_origin_y_mm", 0.0)
     x, y = state.manual_origin_offset()
-    manual_jog(px - x, py - y)
+    manual_jog(machine.get("paper_origin_x_mm", 0.0) - x,
+               machine.get("paper_origin_y_mm", 0.0) - y)
+
+
+def _pen_offset(pen_id: str | None) -> tuple[float, float] | None:
+    """The signed origin offset a library pen carries (config.PENS
+    origin_offset_x_mm / _y_mm), or None when the pen is unknown or has none."""
+    pen = config.pen_by_id(pen_id)
+    if pen is None:
+        return None
+    x, y = pen.get("origin_offset_x_mm"), pen.get("origin_offset_y_mm")
+    return None if x is None or y is None else (x, y)
+
+
+def _stage_pen_offset(job: dict, stage: dict) -> tuple[float, float]:
+    """The origin offset of the pen that draws `stage`: shared by every layer
+    in it, or (0, 0) when its layers have no pen offset or disagree (a
+    combined stage is one plot_run, so it can only stand in one place)."""
+    pen_by_layer = {s.get("index"): s.get("pen_id")
+                    for s in job.get("layer_selections") or []}
+    offsets = {_pen_offset(pen_by_layer.get(i)) for i in stage.get("layer_indices") or []}
+    offset = offsets.pop() if len(offsets) == 1 else None
+    return offset or (0.0, 0.0)
+
+
+# The pen offset the carriage currently stands shifted by in this run (see
+# _apply_stage_pen_offset). Reset at the start and end of every run.
+_run_pen_offset: tuple[float, float] = (0.0, 0.0)
+
+
+def _apply_stage_pen_offset(job: dict, stage: dict) -> None:
+    """Shift the carriage so this stage's pen tip, not its carriage, lands on
+    the paper origin. The paper corner itself never moves: the carriage is
+    moved by the difference between this pen's offset and whatever offset the
+    previous stage left standing, and the move is added to the run's origin
+    nudge, so the same bed guards see it and _undo_origin_nudge walks it back
+    when the run ends. Like a nudge, it is never baked into the geometry —
+    pyaxidraw takes the carriage's spot as the stage's zero."""
+    global _run_pen_offset
+    tx, ty = _stage_pen_offset(job, stage)
+    dx, dy = round(tx - _run_pen_offset[0], 3), round(ty - _run_pen_offset[1], 3)
+    if dx == 0 and dy == 0:
+        return
+    _jog_carriage(dx, dy)
+    nx, ny = state.origin_nudge()
+    # Rounded like the offsets themselves, so pens that cancel out leave an
+    # exact zero for _undo_origin_nudge rather than float dust it would jog.
+    state.set_origin_nudge(round(nx + dx, 3), round(ny + dy, 3))
+    _run_pen_offset = (tx, ty)
 
 
 # How far short of the bed's far corner the park position stops, so the
@@ -2854,7 +2904,8 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
     # every stage of this run and every calibration side-plot inside it has to
     # be scaled by the same number or the layers stop registering with each
     # other. Cleared at the end of the run, so nothing outside one leaks it.
-    global _run_absorb_scale, _run_crop_to_paper
+    global _run_absorb_scale, _run_crop_to_paper, _run_pen_offset
+    _run_pen_offset = (0.0, 0.0)
     _run_absorb_scale = _absorb_scale_for_run(job) if job else 1.0
     _run_crop_to_paper = _crop_to_paper_for_run(job) if job else False
     want_motor_disable = bool(job and job.get("disable_motors_on_complete"))
@@ -2869,6 +2920,7 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
         _run_absorb_scale = 1.0
         _run_crop_to_paper = False
         _undo_origin_nudge()
+        _run_pen_offset = (0.0, 0.0)
         _clear_side_action_state()
         if camera.is_recording_job(job_id):
             camera.stop_recording()
@@ -2975,6 +3027,15 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                       "layer_prepare_failed", resume_path=None)
                 return
             stage_overrides = _stage_overrides(stage)
+            try:
+                _apply_stage_pen_offset(job, stage)
+            except Exception:
+                log.exception("could not apply the pen offset for stage %s of job %s", i, job_id)
+                _fail(job_id,
+                      "Could not move the carriage by this pen's origin offset. "
+                      "Check the plotter is on and connected.",
+                      "pen_offset_failed", resume_path=None)
+                return
 
         # Flag this stage as current on the job's stages list. Also seeds
         # stage_overrides (see above) onto the job's own job-control fields —
@@ -3116,6 +3177,13 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                         _calibrate_event.clear()
                         global _calibration_filename
                         filename, _calibration_filename = _calibration_filename, None
+                        # The calibration is drawn with the pen just fitted,
+                        # so it stands on that pen's offset; the stage then
+                        # finds it already applied and does not move again.
+                        try:
+                            _apply_stage_pen_offset(job, new_stages[next_i])
+                        except Exception:
+                            log.exception("could not apply the pen offset before calibrating")
                         if filename:
                             _run_calibration_file_phase(job_id, filename)
                         else:

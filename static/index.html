@@ -752,6 +752,18 @@
           <ul id="settings-penlib-variants" class="penlib-variants"></ul>
           <button type="button" id="settings-penlib-variant-add" class="neutral penlib-variant-add" data-i18n="settings.pens.variant_add">＋ Add colour</button>
           <p class="muted" data-i18n="settings.pens.variants_note">Each colour is its own choice in the pen picker and shares every setting of this pen. Applying one paints its layer that colour, which the layer's colour button can still override; untick the colour to leave the layer's own alone. ★ puts it in Favourites.</p>
+          <span class="field-label" data-i18n="settings.pens.paper_origin_label">Origin offset (mm, ±)</span>
+          <div class="form-row">
+            <label class="field">
+              <span class="field-label">X</span>
+              <input type="number" id="settings-penlib-origin-x" step="0.1" />
+            </label>
+            <label class="field">
+              <span class="field-label">Y</span>
+              <input type="number" id="settings-penlib-origin-y" step="0.1" />
+            </label>
+          </div>
+          <p class="muted" data-i18n="settings.pens.paper_origin_note">Optional: a small correction, plus or minus, for a pen whose body puts its tip off from the others. The paper origin does not move: when a layer drawn with this pen starts, the carriage shifts by this offset so the tip lands on the paper corner, and it is walked back when the plot ends. Leave blank for no offset.</p>
           <div class="slider-stack">
             <div class="slider-pair">
               <label class="field slider">
