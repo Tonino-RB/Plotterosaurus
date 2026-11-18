@@ -11,7 +11,7 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
-from axidrawinternal import dripfeed
+from axidrawinternal import dripfeed, motion
 from plotink import ebb_motion, ebb_serial
 from pyaxidraw import axidraw
 
@@ -48,6 +48,9 @@ _current_skew: tuple[float, str, float, float, float] | None = None
 # scale sized to each stage's own ink would size each layer differently and
 # pull a multi-layer drawing apart.
 _run_absorb_scale: float = 1.0
+# Whether this run's stages are cut at the paper edge before the skew
+# correction (see _crop_to_paper). Held for the run like _run_absorb_scale.
+_run_crop_to_paper: bool = False
 
 if hasattr(dripfeed, "feed_sm"):
     _orig_feed_sm = dripfeed.feed_sm
@@ -521,6 +524,30 @@ def _apply_plot_bounds(ad: axidraw.AxiDraw) -> None:
     setattr(ad.params, y_attr, max(0.0, bed_y_in - max(0.0, motor_y) / 25.4))
 
 
+def _apply_skew_bounds(ad: "_LiveAdjustAxiDraw") -> None:
+    """On a skewed machine, clip a plot at the bed rather than at the paper.
+
+    The correction shears the drawing in motor space, so a design that fills
+    the paper is commanded a few mm past its edge — past the far edge on one
+    side, behind the driver's zero on the other. That is room the user leaves
+    on purpose (paper_origin), and it is still bed, so the driver is given all
+    of it: no cut at the page size, and a bounds minimum reaching back to the
+    bed's own edge behind the carriage. What the design itself puts past the
+    paper was already cut away before the correction (_run_crop_to_paper), so
+    the page-edge cut has nothing left to do.
+
+    At zero skew nothing changes: the driver cuts at the page, and its zero is
+    the minimum, exactly as before. clip_to_page is written either way, since
+    ad.params is the driver's config *module*, shared by every instance — left
+    alone, one skewed plot would switch the page cut off for all later ones.
+    """
+    ad.params.clip_to_page = not _skew_active()
+    if not _skew_active():
+        return
+    motor_x, motor_y = _carriage_on_bed_mm()
+    ad.plotoro_bounds_min = (-max(0.0, motor_x) / 25.4, -max(0.0, motor_y) / 25.4)
+
+
 # pyaxidraw's single `accel` option scales the pen-down (params.accel_rate) and
 # pen-up (params.accel_rate_pu) acceleration rates together, so a separate
 # pen-up acceleration has to drive accel_rate_pu directly. Writing
@@ -562,9 +589,39 @@ class _LiveAdjustAxiDraw(axidraw.AxiDraw):
     the same per-segment checkpoint the driver already uses for pause
     handling — see _apply_pending_live_settings."""
 
+    # Travel behind the carriage, in inches, as a negative bounds minimum. The
+    # driver's own minimum is wherever the carriage stood when it connected;
+    # see _apply_skew_bounds for when that is not the bed's edge.
+    plotoro_bounds_min: tuple[float, float] | None = None
+
     def pause_check(self):
         _apply_pending_live_settings(self)
         return super().pause_check()
+
+    def update_options(self):
+        super().update_options()
+        if self.plotoro_bounds_min is not None:
+            self.bounds[0] = [self.plotoro_bounds_min[0] - 1e-9,
+                              self.plotoro_bounds_min[1] - 1e-9]
+
+    def plot_polyline(self, vertex_list):
+        """The stock method, truncating at the bounds minimum instead of the
+        literal 0 it hard-codes — the one place the driver ignores
+        self.bounds[0]. Only taken when that minimum was moved; otherwise the
+        stock method runs untouched. tests/test_skew_bounds.py drives a real
+        plot through it, so a driver update that changes this shows up there.
+        """
+        if self.plotoro_bounds_min is None:
+            return super().plot_polyline(vertex_list)
+        if self.plot_status.stopped or not vertex_list or len(vertex_list) < 2:
+            return
+        self.pen.pen_raise(self)
+        for vertex in vertex_list:
+            vertex[0] = min(max(vertex[0], self.bounds[0][0]), self.bounds[1][0])
+            vertex[1] = min(max(vertex[1], self.bounds[0][1]), self.bounds[1][1])
+        self.go_to_position(vertex_list[0][0], vertex_list[0][1])
+        the_trajectory = motion.trajectory(self, vertex_list)
+        dripfeed.feed(self, the_trajectory[0])
 
 
 def _apply_pending_live_settings(ad: axidraw.AxiDraw) -> None:
@@ -640,6 +697,7 @@ def _run_stage(current_svg: Path, mode: str, job: dict) -> tuple[int, str]:
         # document that's already in its final orientation, so disable this.
         ad.options.no_rotate = True
         _apply_plot_bounds(ad)
+        _apply_skew_bounds(ad)
         skew_machine = config.active_machine()
         _current_skew = (skew_machine["skew_deg"], skew_machine.get("skew_true_axis", "x"),
                          job["paper_width_mm"], job["paper_height_mm"], _run_absorb_scale)
@@ -790,7 +848,8 @@ def _run_preview(preview_svg_path: Path, job: dict,
 
 
 def _apply_line_order(placed: Path, job: dict, stage_id: str,
-                      cancel_event: threading.Event | None = None) -> None:
+                      cancel_event: threading.Event | None = None,
+                      crop: bool = False) -> None:
     """Re-order ``placed`` — a transform_to_paper output — in place, per the job's
     line_order (see app/line_order.py). Raises if the sort failed or was killed.
 
@@ -802,19 +861,22 @@ def _apply_line_order(placed: Path, job: dict, stage_id: str,
 
     Shares _preview_proc with _run_preview, and watches cancel_event the same way,
     so a cancel during planning kills whichever of the two is running.
+
+    ``crop`` also cuts every line at the paper edge in the same vpype read —
+    see _run_crop_to_paper — and runs even with line order off.
     """
     global _preview_proc
     mode = job.get("line_order", "off")
-    if mode == "off":
+    if mode == "off" and not crop:
         return
     band_mm = job.get("line_order_band_mm", 20.0)
     h = hashlib.sha1(placed.read_bytes())
-    h.update(f"{mode}|{band_mm}".encode())
-    prefix = f"{job['svg_id']}.order{stage_id}."
+    h.update(f"{mode}|{band_mm}|{crop}".encode())
+    prefix = f"{job['svg_id']}.order{stage_id}{'c' if crop else ''}."
     ordered = placed.with_name(f"{prefix}{h.hexdigest()[:16]}.svg")
     if not ordered.exists():
         args = [sys.executable, "-m", "app.line_order",
-                str(placed), str(ordered), mode, str(band_mm)]
+                str(placed), str(ordered), mode, str(band_mm)] + (["crop"] if crop else [])
         with _preview_lock:
             proc = subprocess.Popen(args, cwd=Path(__file__).parent.parent,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -1206,6 +1268,116 @@ def _absorb_scale_for_run(job: dict) -> float:
     return axis_skew.absorb_scale(
         machine["skew_deg"], machine.get("skew_true_axis", "x"), ink_bounds,
         job["paper_width_mm"], job["paper_height_mm"])
+
+
+def _skew_active() -> bool:
+    return abs(config.active_machine()["skew_deg"]) >= 1e-9
+
+
+def _overhangs_paper(ink: tuple[float, float, float, float] | None, job: dict) -> bool:
+    """Does this page-space ink reach past the paper? On a skewed machine that
+    part has to be cut away before the correction, since the driver no longer
+    cuts at the page edge there (see _run_stage)."""
+    if ink is None:
+        return False
+    left, top, right, bottom = ink
+    return (left < -1e-6 or top < -1e-6 or right > job["paper_width_mm"] + 1e-6
+            or bottom > job["paper_height_mm"] + 1e-6)
+
+
+def _crop_to_paper(job: dict, ink: tuple[float, float, float, float] | None) -> bool:
+    return _skew_active() and _overhangs_paper(ink, job)
+
+
+def _skew_off_bed_mm(job: dict, ink: tuple[float, float, float, float] | None,
+                     scale: float) -> tuple[float, float] | None:
+    """How far the plot would run off the bed, as the (dx, dy) that would bring
+    it back on, or None when it all lands on the bed.
+
+    The ink is cut at the paper first — anything the design itself puts past
+    the paper is clipped, never plotted — then put through the skew
+    correction (and absorb's ``scale``) and placed from where the carriage
+    stands. What the correction alone pushes past the paper is still on the
+    bed and gets drawn; only what would leave the bed is refused. Measured
+    from the ink's bounding box, so it can be a little cautious for a design
+    with no ink in a corner — by at most ink height x tan(skew).
+    """
+    if ink is None:
+        return None
+    pw, ph = job["paper_width_mm"], job["paper_height_mm"]
+    left, top = max(0.0, ink[0]), max(0.0, ink[1])
+    right, bottom = min(pw, ink[2]), min(ph, ink[3])
+    if left > right or top > bottom:
+        return None  # nothing left on the paper to draw
+    machine = config.active_machine()
+    m_left, m_top, m_right, m_bottom = axis_skew.motor_bounds(
+        (left, top, right, bottom), machine["skew_deg"],
+        machine.get("skew_true_axis", "x"), pw, ph, scale)
+    carriage_x, carriage_y = _carriage_on_bed_mm()
+    bed_w, bed_h = machine_bounds_mm()
+
+    def axis(lo: float, hi: float, bed: float) -> float:
+        if lo < -0.01:
+            return -lo
+        if hi > bed + 0.01:
+            return bed - hi
+        return 0.0
+
+    dx = axis(m_left + carriage_x, m_right + carriage_x, bed_w)
+    dy = axis(m_top + carriage_y, m_bottom + carriage_y, bed_h)
+    return None if dx == 0.0 and dy == 0.0 else (dx, dy)
+
+
+def _calibration_file_ink(job: dict, src: Path) -> tuple[float, float, float, float] | None:
+    """Where a calibration-library file lands on the job's page — placed the
+    way _run_calibration_file_phase places it. The files are a few marks, so
+    measuring one fresh is cheap."""
+    indices = [layer["index"] for layer in svg_utils.parse_layers(src)["layers"]]
+    return svg_utils.ink_bounds_mm(
+        src, indices,
+        job["paper_width_mm"], job["paper_height_mm"],
+        job["margin_top_mm"], job["margin_right_mm"],
+        job["margin_bottom_mm"], job["margin_left_mm"],
+        True,
+        transform_scale=job.get("transform_scale", 1.0),
+        transform_rotation_deg=job.get("transform_rotation_deg", 0.0),
+        transform_offset_x_mm=job.get("transform_offset_x_mm", 0.0),
+        transform_offset_y_mm=job.get("transform_offset_y_mm", 0.0),
+        transform_mirror_x=job.get("transform_mirror_x", False),
+        transform_mirror_y=job.get("transform_mirror_y", False),
+        machine_auto_rotate="portrait",
+    )
+
+
+def _calibration_layers_ink(job: dict) -> tuple[float, float, float, float] | None:
+    cal = [{"index": s["index"]} for s in (job.get("layer_selections") or [])
+           if s.get("type") == "calibration"]
+    return _job_ink_bounds({**job, "layer_selections": cal},
+                           _uploads() / f"{job['svg_id']}.svg")
+
+
+def _refuse_side_plot_off_bed(job: dict, ink) -> None:
+    """A calibration side-plot that would leave the bed is refused before it
+    starts, the same rule a job's own plot follows."""
+    off = _skew_off_bed_mm(job, ink, _run_absorb_scale)
+    if off is not None:
+        raise RuntimeError(
+            "This calibration plot would run off the bed — move it by "
+            f"({off[0]:+.1f}, {off[1]:+.1f}) mm. Nothing was plotted.")
+
+
+def _crop_to_paper_for_run(job: dict) -> bool:
+    """Whether this run's stages need cutting at the paper (see _crop_to_paper),
+    from every selected layer's ink together. Never raises: ink that can't be
+    measured on a skewed machine is cut anyway — slower, never wrong."""
+    if not _skew_active():
+        return False
+    try:
+        return _crop_to_paper(job, _job_ink_bounds(job, _uploads() / f"{job['svg_id']}.svg"))
+    except Exception:
+        log.exception("could not measure ink for job %s; cutting at the paper",
+                      job["job_id"])
+        return True
 
 
 def _delta_correction_mm(job: dict, svg_path: Path,
@@ -1818,6 +1990,7 @@ def trigger_calibration() -> None:
                   for s in (job.get("layer_selections") or []))
     if not has_cal:
         raise RuntimeError("This job has no calibration layers")
+    _refuse_side_plot_off_bed(job, _calibration_layers_ink(job))
     # Set _calibrate_event first; the wait loop checks it after waking on
     # _continue_event, so order matters.
     _calibrate_event.set()
@@ -1846,6 +2019,7 @@ def trigger_calibration_file(filename: str) -> None:
         raise RuntimeError("Invalid calibration filename")
     if not (config.CALIBRATION_DIR / filename).is_file():
         raise RuntimeError("Calibration file not found")
+    _refuse_side_plot_off_bed(job, _calibration_file_ink(job, config.CALIBRATION_DIR / filename))
     global _calibration_filename
     _calibration_filename = filename
     _calibrate_event.set()
@@ -2179,6 +2353,8 @@ def _run_calibration_phase(job_id: str, svg_path: Path) -> None:
             transform_mirror_y=job.get("transform_mirror_y", False),
             machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
         )
+        if _crop_to_paper(job, _calibration_layers_ink(job)):
+            _apply_line_order(cal_svg, {**job, "line_order": "off"}, "cal", crop=True)
         # The run's own absorb scale, not one measured from the calibration
         # marks: they exist to be read against the artwork they accompany, so
         # they have to sit in the same frame it does.
@@ -2263,6 +2439,8 @@ def _run_calibration_file_phase(job_id: str, filename: str) -> None:
             # happened to already be in-bounds ever plotted.
             machine_auto_rotate="portrait",
         )
+        if _crop_to_paper(job, _calibration_file_ink(job, src)):
+            _apply_line_order(scratch, {**job, "line_order": "off"}, "calfile", crop=True)
         # Same frame as the artwork — see _run_calibration_phase.
         calfile_machine = config.active_machine()
         axis_skew.apply_axis_skew(
@@ -2447,6 +2625,22 @@ def _run_job(job_id: str) -> None:
               jog_hint_dx_mm=cx, jog_hint_dy_mm=cy)
         return
 
+    # The same question asked of what will actually be commanded: the ink cut
+    # at the paper, through the skew correction, from where the carriage
+    # stands. Past the paper is fine — that is the correction drawing into the
+    # room left around the sheet — but past the bed the driver would clip it,
+    # so refuse instead of plotting a drawing with a piece missing.
+    off_bed = _skew_off_bed_mm(job, _job_ink_bounds(job, svg_path),
+                               _absorb_scale_for_run(job))
+    if off_bed is not None:
+        dx, dy = off_bed
+        _fail(job_id,
+              "The drawing would run off the bed (skew correction included). "
+              f"Move it by ({dx:+.1f}, {dy:+.1f}) mm, then plot again. "
+              "Nothing was sent to the plotter.",
+              "ink_off_bed", {"dx": f"{dx:+.1f}", "dy": f"{dy:+.1f}"})
+        return
+
     optimized = _run_optimize_phase(job_id, svg_path, stages)
     if optimized is None:
         return  # phase already marked the job as cancelled/failed
@@ -2561,8 +2755,9 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
     # every stage of this run and every calibration side-plot inside it has to
     # be scaled by the same number or the layers stop registering with each
     # other. Cleared at the end of the run, so nothing outside one leaks it.
-    global _run_absorb_scale
+    global _run_absorb_scale, _run_crop_to_paper
     _run_absorb_scale = _absorb_scale_for_run(job) if job else 1.0
+    _run_crop_to_paper = _crop_to_paper_for_run(job) if job else False
     want_motor_disable = bool(job and job.get("disable_motors_on_complete"))
 
     # Origin nudge is session-only: whatever the pen-change pauses in this run
@@ -2572,6 +2767,7 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
         _run_staged_loop_impl(job_id, svg_path, first_mode)
     finally:
         _run_absorb_scale = 1.0
+        _run_crop_to_paper = False
         _undo_origin_nudge()
         _clear_side_action_state()
         if camera.is_recording_job(job_id):
@@ -2653,7 +2849,8 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                 # On the page as placed, not as the skew correction commands it:
                 # that shear is the machine's defect, not where the ink lands.
                 _apply_line_order(current_svg, job,
-                                  "-".join(str(n) for n in stage["layer_indices"]))
+                                  "-".join(str(n) for n in stage["layer_indices"]),
+                                  crop=_run_crop_to_paper)
                 stage_machine = config.active_machine()
                 axis_skew.apply_axis_skew(
                     current_svg, stage_machine["skew_deg"],

@@ -26,7 +26,7 @@ Lines are flattened on the way through (vpype's ``read``), the same thing Optimi
 SVG does to a drawing, so the result has no transforms left in it and every
 layer's own transform is removed along with the wrapper's.
 
-Run as ``python -m app.line_order src dst mode band_mm`` — see
+Run as ``python -m app.line_order src dst mode band_mm [crop]`` — see
 ``plot_worker._apply_line_order``. A full vpype read of a large drawing takes
 long enough on a Pi that it has to stay killable.
 """
@@ -148,11 +148,11 @@ def _path_data(line: np.ndarray) -> str:
     return f"M{points}"
 
 
-def _read_lines(root, wrapper, drawing: list) -> list[np.ndarray]:
+def _read_lines(root, wrapper, drawing: list, crop: bool = False) -> list[np.ndarray]:
     """The polylines ``drawing`` puts on the page, in mm, read through a document
     holding only it and the wrapper's transform. A ``<use>`` may point into a part
     of the document not being read, so when there are any the rest comes along as
-    ``<defs>``, available but not drawn."""
+    ``<defs>``, available but not drawn. ``crop`` cuts them at the page edge."""
     doc = etree.Element(root.tag, root.attrib, nsmap=root.nsmap)
     group = etree.SubElement(doc, wrapper.tag, wrapper.attrib)
     held = etree.SubElement(group, f"{{{svg_utils.SVG_NS}}}defs")
@@ -165,8 +165,10 @@ def _read_lines(root, wrapper, drawing: list) -> list[np.ndarray]:
         elif has_use:
             held.append(deepcopy(child))
     text = etree.tostring(doc, encoding="unicode")
-    # No crop: ordering decides order, not what gets drawn.
-    collection, _, _ = vp.read_svg(io.StringIO(text), _QUANTIZATION, crop=False)
+    # No crop unless asked: ordering decides order, not what gets drawn. The
+    # crop is for a skewed machine, where the driver cannot cut at the page
+    # (see plot_worker._apply_line_order).
+    collection, _, _ = vp.read_svg(io.StringIO(text), _QUANTIZATION, crop=crop)
     return [line / _MM for line in collection if len(line) > 1]
 
 
@@ -175,10 +177,12 @@ def _fill(group, lines: list[np.ndarray]) -> None:
         etree.SubElement(group, f"{{{svg_utils.SVG_NS}}}path").set("d", _path_data(line))
 
 
-def order_placed_svg(src: Path, dst: Path, mode: str, band_mm: float) -> None:
+def order_placed_svg(src: Path, dst: Path, mode: str, band_mm: float,
+                     crop: bool = False) -> None:
     """Write ``dst``: ``src`` — a ``transform_to_paper`` output — with each layer's
     lines flattened and re-ordered. Anything outside a layer is sorted as one
-    group, at the place the first of it stood."""
+    group, at the place the first of it stood. ``crop`` also cuts every line at
+    the page edge; with ``mode`` "off" that is all that happens, in read order."""
     root = etree.parse(str(src)).getroot()
     wrapper = root[0]
     drawn = [el for el in wrapper if el.tag in svg_utils._DRAWABLE_TAGS]
@@ -194,8 +198,8 @@ def order_placed_svg(src: Path, dst: Path, mode: str, band_mm: float) -> None:
     pen = 0j
     ordered: list[list[np.ndarray]] = []
     for part in parts:
-        lines = _read_lines(root, wrapper, part)
-        ordered.append(order_lines(lines, mode, band_mm, pen))
+        lines = _read_lines(root, wrapper, part, crop)
+        ordered.append(lines if mode == "off" else order_lines(lines, mode, band_mm, pen))
         if ordered[-1]:
             pen = ordered[-1][-1][-1]
 
@@ -219,4 +223,5 @@ def order_placed_svg(src: Path, dst: Path, mode: str, band_mm: float) -> None:
 
 
 if __name__ == "__main__":
-    order_placed_svg(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], float(sys.argv[4]))
+    order_placed_svg(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], float(sys.argv[4]),
+                     crop=sys.argv[5:] == ["crop"])

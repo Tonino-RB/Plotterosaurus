@@ -138,6 +138,7 @@
   "msg.error_prefix": "Fehler: {error}",
   "joberror.optimize_failed": "Optimierung fehlgeschlagen: {message}",
   "joberror.manual_jog_off_bed": "Eine übrig gebliebene manuelle Fahrt schiebt die Zeichnung über den Rand der Maschinenfläche. Schiebe sie um ({dx}, {dy}) mm zurück auf die Fläche und plotte dann erneut.",
+  "joberror.ink_off_bed": "Die Zeichnung würde über den Rand der Maschinenfläche laufen (Schräglaufkorrektur eingerechnet). Verschiebe sie um ({dx}, {dy}) mm und plotte dann erneut. Es wurde nichts an den Plotter gesendet.",
   "joberror.too_complex": "Diese Zeichnung ist zu komplex, als dass diese Maschine sie planen könnte. Es wurde nichts an den Plotter geschickt. Auf der Karte steht, welche vpype-Einstellung sie in den möglichen Bereich bringt.",
   "joberror.layer_prepare_failed": "Diese Ebene konnte nicht zum Plotten vorbereitet werden — das SVG ist möglicherweise fehlerhaft. Es wurde nichts an den Plotter geschickt.",
   "joberror.plotter_not_ready": "Plotter nicht bereit. Warte nach dem Einschalten einen Moment und versuche es erneut.",

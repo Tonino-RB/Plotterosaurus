@@ -138,6 +138,7 @@
   "msg.error_prefix": "Fout: {error}",
   "joberror.optimize_failed": "Optimalisatie mislukt: {message}",
   "joberror.manual_jog_off_bed": "Een achtergebleven handmatige verplaatsing duwt de tekening van het machinebed af. Duw hem ({dx}, {dy}) mm terug op het bed en plot dan opnieuw.",
+  "joberror.ink_off_bed": "De tekening zou van het machinebed lopen (scheefstandcorrectie meegerekend). Verplaats hem ({dx}, {dy}) mm en plot dan opnieuw. Er is niets naar de plotter gestuurd.",
   "joberror.too_complex": "Deze tekening is te complex om door deze machine gepland te worden. Er is niets naar de plotter gestuurd. Op de kaart staat welke vpype-instelling hem binnen bereik brengt.",
   "joberror.layer_prepare_failed": "Kon deze laag niet voorbereiden om te plotten — de SVG is mogelijk ongeldig. Er is niets naar de plotter gestuurd.",
   "joberror.plotter_not_ready": "Plotter niet gereed. Wacht na het inschakelen even en probeer het opnieuw.",

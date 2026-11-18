@@ -138,6 +138,7 @@
   "msg.error_prefix": "오류: {error}",
   "joberror.optimize_failed": "최적화에 실패했습니다: {message}",
   "joberror.manual_jog_off_bed": "남아 있는 수동 이동 때문에 그림이 베드를 벗어납니다. ({dx}, {dy}) mm 되돌려 베드 안으로 옮긴 다음 다시 그리세요.",
+  "joberror.ink_off_bed": "기울기 보정을 포함하면 그림이 베드를 벗어납니다. ({dx}, {dy}) mm 옮긴 다음 다시 그리세요. 플로터에는 아무것도 보내지 않았습니다.",
   "joberror.too_complex": "이 그림은 이 장비가 계획하기에 너무 복잡합니다. 플로터로는 아무것도 보내지 않았습니다. 어떤 vpype 설정이면 범위에 들어오는지는 카드에 나와 있습니다.",
   "joberror.layer_prepare_failed": "이 레이어를 그리기 위해 준비하지 못했습니다 — SVG가 잘못되었을 수 있습니다. 플로터로는 아무것도 보내지 않았습니다.",
   "joberror.plotter_not_ready": "플로터가 준비되지 않았습니다. 전원을 켠 뒤 잠시 기다렸다가 다시 시도하세요.",

@@ -138,6 +138,7 @@
   "msg.error_prefix": "Erro: {error}",
   "joberror.optimize_failed": "A otimização falhou: {message}",
   "joberror.manual_jog_off_bed": "Um deslocamento manual que ficou por desfazer põe o desenho fora da mesa. Recua-o ({dx}, {dy}) mm para o trazer de volta à mesa e desenha outra vez.",
+  "joberror.ink_off_bed": "O desenho sairia da mesa (com a correção de esquadria incluída). Desloca-o ({dx}, {dy}) mm e desenha outra vez. Nada foi enviado para o plotter.",
   "joberror.too_complex": "Este desenho é demasiado complexo para esta máquina o planear. Não foi enviado nada para o plotter. No cartão vês que definição do vpype o traria para dentro dos limites.",
   "joberror.layer_prepare_failed": "Não foi possível preparar esta camada para desenhar — o SVG pode estar malformado. Não foi enviado nada para o plotter.",
   "joberror.plotter_not_ready": "O plotter não está pronto. Espera um momento depois de o ligares e tenta de novo.",

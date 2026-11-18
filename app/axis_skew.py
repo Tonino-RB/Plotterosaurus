@@ -24,10 +24,13 @@ the origin, and a design centred on the page is drawn centred on the page.
 What the correction *does* cost is travel. A point ``h`` mm down the driving
 axis is commanded ``h * tan(skew_deg)`` further across than it draws, so a
 design's motor-space footprint is ``ink_height * tan(skew_deg)`` wider than
-the design itself — and the driver clips motor coordinates hard at 0 and at
-the page edge. Designs with that much margin are unaffected and land exactly
-where they were placed. Designs without it are what ``skew_mode`` decides
-between: ``clip`` accepts the clip, ``absorb`` buys the room with a uniform
+the design itself. On a skewed machine the plot is clipped at the *bed*, not the
+paper (see ``plot_worker._apply_skew_bounds``): the design is cut at the
+paper before the correction, and what the correction then pushes past the
+paper edge is still drawn, into the room left around the sheet; a plot that
+would leave the bed is refused before it starts. ``skew_mode`` decides
+whether to spend that room: ``clip`` draws the design at its placed size,
+``absorb`` keeps it on the paper with a uniform
 scale (see ``absorb_scale``) taken about the page centre, which keeps the
 result centred where it was and shares the reclaimed margin evenly between
 the two edges.
@@ -114,6 +117,24 @@ def skew_delta(dx_mm: float, dy_mm: float, skew_deg: float, true_axis: str) -> t
     if true_axis == "y":
         return dx_mm, dy_mm - dx_mm * tan_t
     return dx_mm - dy_mm * tan_t, dy_mm
+
+
+def motor_bounds(bounds: tuple[float, float, float, float],
+                 skew_deg: float, true_axis: str,
+                 paper_width_mm: float, paper_height_mm: float,
+                 scale: float = 1.0) -> tuple[float, float, float, float]:
+    """Where a page-space rectangle ``(left, top, right, bottom)`` lands in
+    motor space once ``skew_matrix`` is applied: the bounding box of its four
+    corners under the same coefficients. The map is affine, so this bounds
+    every point inside the rectangle too."""
+    a, b, c, d, e, f = _coefficients(skew_deg, true_axis,
+                                     paper_width_mm, paper_height_mm, scale)
+    left, top, right, bottom = bounds
+    xs, ys = [], []
+    for x, y in ((left, top), (right, top), (left, bottom), (right, bottom)):
+        xs.append(a * x + c * y + e)
+        ys.append(b * x + d * y + f)
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 def absorb_scale(skew_deg: float, true_axis: str,

@@ -138,6 +138,7 @@
   "msg.error_prefix": "Erreur : {error}",
   "joberror.optimize_failed": "Échec de l'optimisation : {message}",
   "joberror.manual_jog_off_bed": "Un déplacement manuel resté en mémoire fait sortir le dessin du plateau. Repousse-le de ({dx}, {dy}) mm pour le ramener sur le plateau, puis relance le tracé.",
+  "joberror.ink_off_bed": "Le dessin sortirait du plateau (correction d'équerrage comprise). Déplace-le de ({dx}, {dy}) mm, puis relance le tracé. Rien n'a été envoyé au traceur.",
   "joberror.too_complex": "Ce dessin est trop complexe pour que cette machine puisse le planifier. Rien n'a été envoyé au traceur. La carte indique quel réglage vpype le ramènerait dans les limites.",
   "joberror.layer_prepare_failed": "Impossible de préparer ce calque pour le tracé — le SVG est peut-être mal formé. Rien n'a été envoyé au traceur.",
   "joberror.plotter_not_ready": "Traceur pas prêt. Attends un instant après la mise sous tension, puis réessaie.",

@@ -138,6 +138,7 @@
   "msg.error_prefix": "Error: {error}",
   "joberror.optimize_failed": "La optimización falló: {message}",
   "joberror.manual_jog_off_bed": "Un desplazamiento manual pendiente deja el dibujo fuera de la superficie de la máquina. Devuélvelo ({dx}, {dy}) mm para que vuelva al área y traza de nuevo.",
+  "joberror.ink_off_bed": "El dibujo se saldría de la superficie de la máquina (con la corrección de inclinación incluida). Muévelo ({dx}, {dy}) mm y traza de nuevo. No se envió nada al plotter.",
   "joberror.too_complex": "Este dibujo es demasiado complejo para que esta máquina lo planifique. No se envió nada al plóter. Mira en la tarjeta qué ajuste de vpype lo dejaría dentro de lo posible.",
   "joberror.layer_prepare_failed": "No se pudo preparar esta capa para trazar — puede que el SVG esté mal formado. No se envió nada al plóter.",
   "joberror.plotter_not_ready": "El plóter no está listo. Espera un momento tras encenderlo e inténtalo de nuevo.",

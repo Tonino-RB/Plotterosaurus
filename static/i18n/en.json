@@ -142,6 +142,7 @@
   "msg.error_prefix": "Error: {error}",
   "joberror.optimize_failed": "Optimization failed: {message}",
   "joberror.manual_jog_off_bed": "A leftover manual jog puts the artwork off the bed. Nudge back by ({dx}, {dy}) mm to bring it onto the bed, then plot again.",
+  "joberror.ink_off_bed": "The drawing would run off the bed (skew correction included). Move it by ({dx}, {dy}) mm, then plot again. Nothing was sent to the plotter.",
   "joberror.too_complex": "This drawing is too complex for this machine to plan. Nothing was sent to the plotter. See the card for which vpype setting would bring it into range.",
   "joberror.layer_prepare_failed": "Could not prepare this layer for plotting — the SVG may be malformed. Nothing was sent to the plotter.",
   "joberror.plotter_not_ready": "Plotter not ready. Wait a moment after power-on and try again.",
