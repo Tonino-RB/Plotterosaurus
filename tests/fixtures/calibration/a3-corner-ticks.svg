@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A3 portrait with a short diagonal tick in each corner, 0.5 mm in from the
+     edges: the shape of a sheet-corner calibration file. The top-left tick is
+     the one a skew correction pushes behind the driver's zero
+     (tests/test_skew_bounds.py). -->
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="297mm" height="420mm" viewBox="0 0 297 420">
+  <g inkscape:label="corners" inkscape:groupmode="layer"
+     style="fill:none;stroke:#000000;stroke-width:0.2mm">
+    <path d="M 0.5,0.5 2.5,2.5"/>
+    <path d="M 296.5,0.5 294.5,2.5"/>
+    <path d="M 296.5,419.5 294.5,417.5"/>
+    <path d="M 0.5,419.5 2.5,417.5"/>
+  </g>
+</svg>

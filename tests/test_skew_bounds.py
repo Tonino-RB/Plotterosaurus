@@ -18,7 +18,10 @@ from app import axis_skew, config, line_order, plot_worker, state, svg_utils
 
 SKEW_DEG = 0.402
 TAN = math.tan(math.radians(SKEW_DEG))
-CAL = Path(__file__).parent.parent / "calibration" / "a3-port-calibration.svg"
+# The A3 calibration file from the report, as a fixture: calibration/ is
+# gitignored, so the user's own copy is not there on a fresh clone. Kept out of
+# fixtures/ itself, whose every file is a placement golden case.
+CAL = Path(__file__).parent / "fixtures" / "calibration" / "a3-corner-ticks.svg"
 A3_JOB = {"paper_width_mm": 297.0, "paper_height_mm": 420.0}
 
 
