@@ -256,13 +256,21 @@ class _ImmutableStatic(StaticFiles):
 app.mount("/static", _ImmutableStatic(directory=str(STATIC_DIR)), name="static")
 
 
+def _asset_version() -> str:
+    """What makes a cached asset URL stale. The app version alone is not enough:
+    code changed without a release kept its old URL, so a browser went on running
+    last year's app.js against a new page."""
+    newest = max(path.stat().st_mtime_ns for path in STATIC_DIR.glob("*.*"))
+    return f"{config.APP_VERSION}-{newest}"
+
+
 @app.get("/")
 def index():
-    # Stamp the running version onto the asset URLs so a browser always fetches
-    # fresh app.js / style.css after a self-update instead of serving a stale
-    # cached copy. Read per request so static edits show up without a restart.
+    # Stamp the asset URLs so a browser always fetches fresh app.js / style.css
+    # after an update instead of serving a stale cached copy. Read per request so
+    # static edits show up without a restart.
     html = (STATIC_DIR / "index.html").read_text()
-    return HTMLResponse(html.replace("__ASSET_VERSION__", config.APP_VERSION))
+    return HTMLResponse(html.replace("__ASSET_VERSION__", _asset_version()))
 
 
 @app.get("/draw-stream")
@@ -271,7 +279,7 @@ def draw_stream_page():
     # gets its own route rather than living under the immutably-cached
     # /static mount (see _ImmutableStatic below).
     html = (STATIC_DIR / "draw-stream.html").read_text()
-    return HTMLResponse(html.replace("__ASSET_VERSION__", config.APP_VERSION))
+    return HTMLResponse(html.replace("__ASSET_VERSION__", _asset_version()))
 
 
 @app.get("/draw-stream/trace")
