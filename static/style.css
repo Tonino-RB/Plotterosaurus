@@ -1124,6 +1124,8 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 }
 .optimize-options.disabled { opacity: 0.5; pointer-events: none; }
 .optimize-options .field { margin-top: 0.5rem; }
+/* The drawing-order default sits after the optimize toggles, outside them. */
+.optimize-options ~ .field { margin-top: 0.75rem; }
 .optimize-options .field input[type="number"] { max-width: 8rem; }
 
 .grid-options {

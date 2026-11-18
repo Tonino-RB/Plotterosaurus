@@ -560,6 +560,8 @@ Returns the current snapshot. The `api_key` is never echoed back — clients alr
   "pen_delay_up_default": 0,                    // -500–500 ms — dwell after pen up, before moving
   "optimize_svg_default": true,                 // Run vpype before plotting on new jobs
   "optimize_svg_tolerance_default_mm": 0.10,    // 0.01–10.0
+  "line_order_default": "off",                  // new jobs' line_order (see the job fields)
+  "line_order_band_mm_default": 20,             // 1–500
   "optimize_svg_linemerge_default": true,
   "optimize_svg_linesimplify_default": true,
   "optimize_svg_linesort_default": true,
@@ -659,6 +661,8 @@ Body is sparse JSON — only the fields you send are applied. Returns the new sn
 | `cornering_default` | int 1–100 — cornering speed factor (higher = less pen slowdown / ink pooling at sharp corners) |
 | `optimize_svg_default` | bool |
 | `optimize_svg_tolerance_default_mm` | float 0.01–10.0 |
+| `line_order_default` | `"off"` \| `"nearest"` \| `"top_bottom"` \| `"bottom_top"` \| `"left_right"` \| `"right_left"` |
+| `line_order_band_mm_default` | float 1–500 |
 | `optimize_svg_linemerge_default`, `optimize_svg_linesimplify_default`, `optimize_svg_linesort_default`, `optimize_svg_reloop_default` | bool |
 | `saved_pen_colors` | array of `"#rrggbb"` strings. Normalised on save: lower-cased, non-hex dropped, de-duplicated, capped at 24. |
 | `display_unit` | `"mm"` \| `"cm"` \| `"in"` — UI display only. PATCH cannot clear it back to `null`; that state only exists before any value has been saved. |

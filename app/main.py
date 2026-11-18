@@ -1362,6 +1362,9 @@ class SettingsUpdate(BaseModel):
     optimize_svg_linesimplify_default: bool | None = None
     optimize_svg_linesort_default: bool | None = None
     optimize_svg_reloop_default: bool | None = None
+    line_order_default: Literal["off", "nearest", "top_bottom", "bottom_top",
+                                "left_right", "right_left"] | None = None
+    line_order_band_mm_default: float | None = Field(None, ge=1.0, le=500.0)
     # Palette behind the layer-colour popover — a list of "#rrggbb". Stored in
     # config.json as a JSON string; _clean_saved_pen_colors normalises it here.
     saved_pen_colors: list[str] | None = None
@@ -2131,8 +2134,8 @@ async def api_create_job(file: UploadFile = File(...),
         "optimize_svg_linesimplify": pick(meta.optimize_svg_linesimplify, config.OPTIMIZE_SVG_LINESIMPLIFY_DEFAULT),
         "optimize_svg_linesort": pick(meta.optimize_svg_linesort, config.OPTIMIZE_SVG_LINESORT_DEFAULT),
         "optimize_svg_reloop": pick(meta.optimize_svg_reloop, config.OPTIMIZE_SVG_RELOOP_DEFAULT),
-        "line_order": meta.line_order or "off",
-        "line_order_band_mm": pick(meta.line_order_band_mm, 20.0),
+        "line_order": meta.line_order or config.LINE_ORDER_DEFAULT,
+        "line_order_band_mm": pick(meta.line_order_band_mm, config.LINE_ORDER_BAND_MM_DEFAULT),
         "optimize_mode": meta.optimize_mode or "beginner",
         "optimize_expert_1_enabled": bool(meta.optimize_expert_1_enabled),
         "optimize_expert_1_cmd": pick(meta.optimize_expert_1_cmd, config.OPTIMIZE_EXPERT_1_CMD_DEFAULT),

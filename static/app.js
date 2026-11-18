@@ -448,6 +448,8 @@ let appSettings = {
   optimize_svg_linesimplify_default: true,
   optimize_svg_linesort_default: true,
   optimize_svg_reloop_default: true,
+  line_order_default: "off",
+  line_order_band_mm_default: 20,
   optimize_expert_1_cmd_default: "",
   optimize_expert_2_cmd_default: "",
   optimize_expert_3_cmd_default: "",
@@ -836,8 +838,8 @@ function buildJobPayload(svg, fallbackName) {
       optimize_svg_linesimplify: appSettings.optimize_svg_linesimplify_default,
       optimize_svg_linesort: appSettings.optimize_svg_linesort_default,
       optimize_svg_reloop: appSettings.optimize_svg_reloop_default,
-      line_order: "off",
-      line_order_band_mm: 20,
+      line_order: appSettings.line_order_default || "off",
+      line_order_band_mm: appSettings.line_order_band_mm_default ?? 20,
       // Expert mode always starts off for a new job; only the boxes' last-typed
       // text is remembered (see config.OPTIMIZE_EXPERT_*_CMD_DEFAULT).
       optimize_mode: "beginner",
@@ -3416,8 +3418,8 @@ function resetOptimize(card) {
   card.querySelector(".optimize-linesimplify").checked = !!appSettings.optimize_svg_linesimplify_default;
   card.querySelector(".optimize-linesort").checked = !!appSettings.optimize_svg_linesort_default;
   card.querySelector(".optimize-reloop").checked = !!appSettings.optimize_svg_reloop_default;
-  card.querySelector(".line-order").value = "off";
-  card.querySelector(".line-order-band").value = 20;
+  card.querySelector(".line-order").value = appSettings.line_order_default || "off";
+  card.querySelector(".line-order-band").value = appSettings.line_order_band_mm_default ?? 20;
   applyLineOrderStyle(card);
   card.querySelector(".optimize-tolerance").value =
     (appSettings.optimize_svg_tolerance_default_mm ?? 0.10).toFixed(2);
@@ -6399,6 +6401,8 @@ const settingsOptimizeLinemerge = $("settings-optimize-linemerge");
 const settingsOptimizeLinesimplify = $("settings-optimize-linesimplify");
 const settingsOptimizeLinesort = $("settings-optimize-linesort");
 const settingsOptimizeReloop = $("settings-optimize-reloop");
+const settingsLineOrder = $("settings-line-order");
+const settingsLineOrderBand = $("settings-line-order-band");
 const settingsOptimizeTolerance = $("settings-optimize-tolerance");
 const settingsDisplayUnit = $("settings-display-unit");
 const settingsUnitsMode = $("settings-units-mode");
@@ -6485,6 +6489,8 @@ function applyAppSettings(data) {
     optimize_svg_linesimplify_default: data.optimize_svg_linesimplify_default ?? appSettings.optimize_svg_linesimplify_default,
     optimize_svg_linesort_default: data.optimize_svg_linesort_default ?? appSettings.optimize_svg_linesort_default,
     optimize_svg_reloop_default: data.optimize_svg_reloop_default ?? appSettings.optimize_svg_reloop_default,
+    line_order_default: data.line_order_default ?? appSettings.line_order_default,
+    line_order_band_mm_default: data.line_order_band_mm_default ?? appSettings.line_order_band_mm_default,
     optimize_expert_1_cmd_default: data.optimize_expert_1_cmd_default ?? appSettings.optimize_expert_1_cmd_default,
     optimize_expert_2_cmd_default: data.optimize_expert_2_cmd_default ?? appSettings.optimize_expert_2_cmd_default,
     optimize_expert_3_cmd_default: data.optimize_expert_3_cmd_default ?? appSettings.optimize_expert_3_cmd_default,
@@ -6628,6 +6634,9 @@ async function openSettings() {
     settingsOptimizeLinesimplify.checked = data.optimize_svg_linesimplify_default !== false;
     settingsOptimizeLinesort.checked = data.optimize_svg_linesort_default !== false;
     settingsOptimizeReloop.checked = data.optimize_svg_reloop_default !== false;
+    settingsLineOrder.value = data.line_order_default || "off";
+    settingsLineOrderBand.value = data.line_order_band_mm_default ?? 20;
+    applySettingsLineOrderStyle();
     settingsOptimizeTolerance.value = (data.optimize_svg_tolerance_default_mm ?? 0.10).toFixed(2);
     settingsDisplayUnit.value = data.display_unit || "auto";
     if (settingsLanguage) settingsLanguage.value = I18N.getLanguage();
@@ -6688,6 +6697,8 @@ async function saveSettings() {
       optimize_svg_linesimplify_default: settingsOptimizeLinesimplify.checked,
       optimize_svg_linesort_default: settingsOptimizeLinesort.checked,
       optimize_svg_reloop_default: settingsOptimizeReloop.checked,
+      line_order_default: settingsLineOrder.value,
+      line_order_band_mm_default: Math.min(500, Math.max(1, parseFloat(settingsLineOrderBand.value) || 20)),
       display_unit: settingsDisplayUnit.value,
       units_mode: settingsUnitsMode.value,
       webhook_url: settingsWebhookUrl.value.trim(),
@@ -8144,8 +8155,19 @@ function resetSettingsOptimize() {
   settingsOptimizeLinesort.checked = true;
   settingsOptimizeReloop.checked = true;
   settingsOptimizeTolerance.value = (0.10).toFixed(2);
+  settingsLineOrder.value = "off";
+  settingsLineOrderBand.value = 20;
+  applySettingsLineOrderStyle();
   applySettingsOptimizeEnabledStyle();
 }
+
+// The band depth only means something for a direction, as on the job card
+// (applyLineOrderStyle).
+function applySettingsLineOrderStyle() {
+  const mode = settingsLineOrder.value;
+  $("settings-line-order-band-field").hidden = mode === "off" || mode === "nearest";
+}
+settingsLineOrder.addEventListener("change", applySettingsLineOrderStyle);
 
 settingsOptimize?.addEventListener("change", () => {
   if (settingsOptimize.checked) {

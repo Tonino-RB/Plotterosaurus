@@ -385,3 +385,19 @@ def test_two_jobs_from_one_drawing_keep_their_own_sort(tmp_path):
     plot_worker._apply_line_order(_place(tmp_path, transform_mirror_y=True), _job(job_id="b"), "0")
     assert len(list(tmp_path.glob("doc.a.order0.*.svg"))) == 1
     assert len(list(tmp_path.glob("doc.b.order0.*.svg"))) == 1
+
+
+def test_a_new_api_job_takes_the_settings_default(client, monkeypatch):
+    """Monkeypatched rather than PATCHed: /settings writes the live config.json."""
+    from app import config, state
+    monkeypatch.setattr(config, "LINE_ORDER_DEFAULT", "left_right")
+    monkeypatch.setattr(config, "LINE_ORDER_BAND_MM_DEFAULT", 35.0)
+    res = client.post("/api/v1/jobs", files={"file": ("d.svg", SVG, "image/svg+xml")},
+                      headers={"X-API-Key": config.API_KEY})
+    assert res.status_code == 200, res.text
+    job = res.json()
+    try:
+        assert (job["line_order"], job["line_order_band_mm"]) == ("left_right", 35.0)
+        assert client.get("/settings").json()["line_order_default"] == "left_right"
+    finally:
+        state.remove_job(job["job_id"])

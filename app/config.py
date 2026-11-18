@@ -137,6 +137,12 @@ _SETTINGS: list[_Setting] = [
     _Setting("optimize_svg_linesimplify_default", bool, True),
     _Setting("optimize_svg_linesort_default", bool, True),
     _Setting("optimize_svg_reloop_default", bool, True),
+    # Default drawing order for a new job (see app/line_order.py): "off" keeps
+    # the file's own order. The band depth only matters for a direction.
+    _Setting("line_order_default", str, "off",
+             lambda v: v in ("off", "nearest", "top_bottom", "bottom_top",
+                             "left_right", "right_left")),
+    _Setting("line_order_band_mm_default", float, 20.0, lambda v: 1.0 <= v <= 500.0),
     # Expert-mode raw vpype command boxes: remembers the last text typed into
     # each box (any job), so a newly created job starts pre-filled with it.
     _Setting("optimize_expert_1_cmd_default", str, ""),
