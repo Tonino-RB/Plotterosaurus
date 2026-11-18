@@ -1264,50 +1264,66 @@
       <div id="upload-error" class="error" hidden></div>
     </section>
 
-    <!-- Phone run view. Below 720px a plot in progress gets this instead of
-         the whole editor: one job, one question, one thumb. It is not a
-         reduction of the desktop card — it answers a different question, so
-         it is its own markup rather than a restyling. Populated by
-         renderPhoneRun() from the same serverState everything else reads. -->
+    <!-- Phone remote. Below 720px the app is a remote control rather than a
+         reduction of the desktop: the queue and the machine when nothing is on
+         the bed, the run view when something is. It answers a different
+         question from the editor, so it is its own markup rather than a
+         restyling. Populated by renderPhoneRun() from the same serverState
+         everything else reads; "Show the full interface" is the way back to
+         the stacked layout for the one thing a phone cannot do, which is
+         place a drawing. -->
     <section id="phone-run" hidden>
-      <div class="pr-clock-wrap">
-        <span class="pr-clock"></span>
-        <span class="pr-clock-sub"></span>
-      </div>
-      <div class="pr-progress">
-        <div class="progress-bar"><div class="progress-fill"></div><div class="progress-ticks"></div></div>
-        <div class="pr-progress-meta"><span class="pr-stage"></span><span class="pr-pct"></span></div>
-      </div>
-      <div class="pr-callout" hidden>
-        <span class="pr-callout-label"></span>
-        <span class="pr-callout-title"></span>
-        <span class="pr-callout-body"></span>
-      </div>
-      <button type="button" class="pr-primary primary"></button>
-      <div class="pr-secondary"></div>
-      <div class="pr-live" hidden>
-        <span class="pr-section-label" data-i18n="phone.live_adjust">Live adjust</span>
-        <div class="pr-live-rows"></div>
-        <span class="pr-live-note muted" data-i18n="phone.live_note">Applies to the layer being drawn. Two knobs are marked “next layer”.</span>
-      </div>
-      <div class="pr-calibration" hidden>
-        <span class="pr-section-label" data-i18n="phone.calibration_label">Calibration — one tap</span>
-        <div class="pr-calibration-rows"></div>
-      </div>
-      <div class="pr-nudge" hidden>
-        <span class="pr-section-label" data-i18n="controls.nudge_origin_label">Fine-tune origin (mm)</span>
-        <div class="pr-nudge-grid">
-          <span class="pr-axis">X</span>
-          <button type="button" class="pr-nudge-btn neutral" data-axis="x" data-step="-0.1">−</button>
-          <span class="pr-readout pr-readout-x">0.0</span>
-          <button type="button" class="pr-nudge-btn neutral" data-axis="x" data-step="0.1">+</button>
-          <span class="pr-axis">Y</span>
-          <button type="button" class="pr-nudge-btn neutral" data-axis="y" data-step="-0.1">−</button>
-          <span class="pr-readout pr-readout-y">0.0</span>
-          <button type="button" class="pr-nudge-btn neutral" data-axis="y" data-step="0.1">+</button>
+      <div class="pr-body">
+        <div class="pr-clock-wrap" hidden>
+          <span class="pr-clock"></span>
+          <span class="pr-clock-sub"></span>
         </div>
+        <div class="pr-progress" hidden>
+          <div class="progress-bar"><div class="progress-fill"></div><div class="progress-ticks"></div></div>
+          <div class="pr-progress-meta"><span class="pr-stage"></span><span class="pr-pct"></span></div>
+        </div>
+        <div class="pr-callout" hidden>
+          <span class="pr-callout-label"></span>
+          <span class="pr-callout-title"></span>
+          <span class="pr-callout-body"></span>
+        </div>
+        <button type="button" class="pr-primary primary" hidden></button>
+        <div class="pr-secondary"></div>
+        <div class="pr-live" hidden>
+          <span class="pr-section-label" data-i18n="phone.live_adjust">Live adjust</span>
+          <div class="pr-live-rows"></div>
+          <span class="pr-live-note muted" data-i18n="phone.live_note">Applies right away to the job on the machine.</span>
+        </div>
+        <div class="pr-calibration" hidden>
+          <span class="pr-section-label" data-i18n="phone.calibration_label">Calibration — one tap</span>
+          <div class="pr-calibration-rows"></div>
+        </div>
+        <div class="pr-nudge" hidden>
+          <span class="pr-section-label" data-i18n="controls.nudge_origin_label">Fine-tune origin (mm)</span>
+          <div class="pr-nudge-grid">
+            <span class="pr-axis">X</span>
+            <button type="button" class="pr-nudge-btn neutral" data-axis="x" data-step="-0.1">−</button>
+            <span class="pr-readout pr-readout-x">0.0</span>
+            <button type="button" class="pr-nudge-btn neutral" data-axis="x" data-step="0.1">+</button>
+            <span class="pr-axis">Y</span>
+            <button type="button" class="pr-nudge-btn neutral" data-axis="y" data-step="-0.1">−</button>
+            <span class="pr-readout pr-readout-y">0.0</span>
+            <button type="button" class="pr-nudge-btn neutral" data-axis="y" data-step="0.1">+</button>
+          </div>
+        </div>
+        <div class="pr-queue" hidden>
+          <span class="pr-section-label" data-i18n="queue.title">Queue</span>
+          <ul class="pr-queue-list"></ul>
+          <span class="pr-queue-empty muted" data-i18n="phone.queue_empty" hidden>Nothing queued.</span>
+        </div>
+        <div class="pr-machine" hidden>
+          <span class="pr-section-label" data-i18n="phone.machine_label">Machine</span>
+          <div class="pr-machine-grid"></div>
+          <div class="pr-machine-jog" hidden></div>
+        </div>
+        <p class="pr-foot muted" data-i18n="phone.placing_elsewhere">Paper, margins and transform need the preview beside them — place a drawing on a bigger screen.</p>
       </div>
-      <p class="pr-foot muted" data-i18n="phone.placing_elsewhere">Paper, margins and transform need the preview beside them — place a drawing on a bigger screen.</p>
+      <button type="button" class="pr-full neutral" data-i18n="phone.full_interface">Show the full interface</button>
     </section>
 
     <!-- The console rail: one compact row per job, the list you pick from.

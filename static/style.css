@@ -1890,26 +1890,30 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 .svg-preview.dragging { user-select: none; }
 .job-card.readonly .svg-preview .paper-content { cursor: default; }
 
-/* ───── Phone run view ──────────────────────────────────────────────────────
-   Below 720px a plot in progress gets this instead of the editor. It answers
-   "is this going well, and what do I do" — a different question from "where
+/* ───── Phone remote ────────────────────────────────────────────────────────
+   Below 720px this is the whole screen. It answers "what do I do now, and
+   what can I still change from here" — a different question from "where
    should this land" — so it replaces the page rather than sitting above it. */
 #phone-run { display: none; }
 
 @media (max-width: 720px) {
   #phone-run[hidden] { display: none; }
-  body.phone-run-on #phone-run {
+  #phone-run {
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
     padding: 1rem 0.85rem 1.5rem;
   }
+  .pr-body { display: flex; flex-direction: column; gap: 0.9rem; }
+  .pr-body[hidden] { display: none; }
   /* The editor is still there, just not in the way: everything it would take
-     to place a drawing is the wrong thing to show while one is being drawn. */
-  body.phone-run-on #upload-section,
-  body.phone-run-on #queue-section,
-  body.phone-run-on #queue-controls,
-  body.phone-run-on .controls-bar { display: none; }
+     to place a drawing is the wrong thing to show on a screen with no room
+     for a preview. One tap on .pr-full brings it back. */
+  body.phone-remote #upload-section,
+  body.phone-remote #queue-section,
+  body.phone-remote #queue-controls,
+  body.phone-remote #console-dock,
+  body.phone-remote .controls-bar { display: none; }
 
   .pr-clock-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.4rem 0 0.2rem; }
   .pr-clock {
@@ -2078,6 +2082,40 @@ body.console-mode .progress-what:hover { color: var(--accent-dark); }
     font-size: 0.85rem; font-variant-numeric: tabular-nums; }
   .pr-live-row input[type="range"] { grid-column: 1 / -1; width: 100%; height: 1.9rem; }
   .pr-live-note { font-size: 0.72rem; line-height: 1.35; }
+
+  /* The queue, as a list you act on rather than a stack of editors: name,
+     state, estimate, and the reordering that decides what Plot takes next. */
+  .pr-queue, .pr-machine { display: flex; flex-direction: column; gap: 0.5rem;
+                           background: var(--surface-alt); border: 1px solid var(--border-soft);
+                           border-radius: 10px; padding: 0.7rem; }
+  .pr-queue[hidden], .pr-machine[hidden] { display: none; }
+  .pr-queue-list { list-style: none; margin: 0; padding: 0;
+                   display: flex; flex-direction: column; gap: 0.5rem; }
+  .pr-queue-empty[hidden] { display: none; }
+  .pr-queue-empty { font-size: 0.8rem; }
+  .pr-job { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 0.5rem;
+            align-items: center; background: var(--surface); border: 1px solid var(--border-soft);
+            border-radius: 8px; padding: 0.55rem 0.6rem; }
+  .pr-job.active { border-color: var(--accent); }
+  .pr-job-name { font-size: 0.92rem; font-weight: 600; min-width: 0;
+                 overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pr-job .status { justify-self: end; }
+  .pr-job-meta { grid-column: 1 / -1; font-size: 0.75rem; color: var(--text-faint); }
+  .pr-job-meta:empty { display: none; }
+  .pr-job-actions { grid-column: 1 / -1; display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .pr-job-actions .icon-btn { min-width: 2.75rem; height: 2.75rem; }
+
+  /* The machine: pen, motors, and the three one-tap moves. */
+  .pr-machine-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .pr-machine-grid button { width: 100%; min-height: 2.75rem; font-size: 0.9rem; }
+  .pr-machine-jog { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+  .pr-machine-jog[hidden] { display: none; }
+  .pr-jog-btn { width: 100%; min-height: 3rem; font-size: 1.4rem; line-height: 1; }
+
+  /* The way back to the editor, and in the editor the way back here. Quiet:
+     it is the exit, not an action. */
+  .pr-full { align-self: center; min-height: 2.5rem; font-size: 0.8rem;
+             background: none; border: 1px solid var(--border-soft); color: var(--text-faint); }
 }
 
 /* While a job is on the machine, the card shows only what still has an

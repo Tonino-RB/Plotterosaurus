@@ -5536,27 +5536,47 @@ function penChangeMessage(job) {
 
 // ───── Phone run view ────────────────────────────────────────────────────
 //
-// Below 720px a plot in progress gets its own screen: one job, one question,
-// one thumb. Not a reduction of the desktop card — it answers a different
-// question ("is this going well, and what do I do") rather than "where should
-// this land", so it is its own markup driven by the same serverState.
+// Below 720px the app is a remote control, not a reduction of the desktop.
+// At every stage it answers "what do I do now, and what can I still change
+// from here" rather than "where should this land": the queue and the machine
+// when nothing is on the bed, the run view when something is.
 //
-// Every control here maps to an endpoint that already exists. The primary is
-// the state's single next move, at 56px rather than 44 because it is pressed
-// with ink on paper and a pen in the other hand.
+// Every control in it clicks a real button or writes to a real input, so
+// there is one implementation of each action, one set of labels, and whatever
+// disables the original disables this too. Placing a drawing is the one thing
+// a phone cannot do — it needs the preview beside it — so that is what the
+// full interface is still there for.
+//
+// The primary is the state's single next move, at 56px rather than 44 because
+// it is pressed with ink on paper and a pen in the other hand.
 const phoneRun = $("phone-run");
+const phoneMedia = window.matchMedia("(max-width: 720px)");
+let phoneFull = false;
 
-const PHONE_RUN_STATUSES = ["plotting", "paused", "awaiting_pen_change", "failed", "completed"];
+// While the job is on the machine: the run view. Anything else — idle, ready,
+// completed, failed — is the queue and the machine panel.
+const PHONE_BUSY_STATUSES = ["plotting", "plotting_calibration", "paused",
+                             "awaiting_pen_change", "homing"];
+// Driving the pen itself. plot_worker refuses pen and motor commands in these
+// three (mirrors its _current_ad guard), so the panel goes away rather than
+// greying out.
+const PHONE_PEN_BUSY = ["plotting", "plotting_calibration", "homing"];
 
-function phoneSecondaryFor(status) {
-  // [label key, the existing button it clicks]. Reusing the real buttons means
-  // one implementation of every action, and anything that disables them
-  // disables these too.
-  if (status === "plotting") return [["controls.pause_pen_up", pausePenUpBtn], ["common.cancel", cancelBtn]];
-  if (status === "awaiting_pen_change") return [["common.cancel", cancelBtn]];
-  if (status === "paused") return [["common.cancel", cancelBtn]];
-  return [];
-}
+// The primary is the first of these the status leaves visible; the
+// secondaries are whichever of those remain. applyTopControls already decides
+// what each status offers, so this is only the order they are offered in —
+// and because the labels are read off the buttons, the phone cannot drift
+// from the desktop's wording or miss a label that changes as you press it.
+const phonePrimaryOrder = () => [continueBtn, resumeBtn, pauseBtn, plotBtn];
+const phoneSecondaryOrder = () => [pausePenUpBtn, calibrateBtn, cancelBtn];
+
+// Pen, motors, and the three one-tap moves.
+const phoneMachineBtns = () => [penUpBtn, penDownBtn, motorsEnableBtn, motorsDisableBtn];
+const phoneJogBtns = () => [jogHomeBtn, jogShortcutBtn, jogParkBtn];
+
+// Per-job queue actions, in the order a list is handled.
+const PHONE_JOB_ACTIONS = [".job-move-top", ".job-move-up", ".job-move-down",
+                           ".job-move-bottom", ".job-requeue", ".job-delete"];
 
 // The eleven live-adjustable knobs, in the order they matter at the machine.
 // [card selector, label key]
@@ -5574,37 +5594,73 @@ const PHONE_LIVE_KNOBS = [
   [".accel-penup", "speed.accel_penup_label"],
 ];
 
+// A button that presses a real one and wears its label and its state.
+function phoneProxy(src, className) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = className;
+  b.textContent = src.textContent.trim();
+  if (src.title) b.title = src.title;
+  b.disabled = src.disabled;
+  b.onclick = () => src.click();
+  return b;
+}
+
 function renderPhoneRun() {
   if (!phoneRun) return;
   const s = serverState;
   const active = s.active_id ? s.queue.find((j) => j.job_id === s.active_id) : null;
   const status = active ? active.status : "idle";
-  const show = !!active && PHONE_RUN_STATUSES.includes(status);
-  phoneRun.hidden = !show;
-  document.body.classList.toggle("phone-run-on", show);
-  if (!show) return;
 
-  const ctx = cardCtx.get(active.job_id);
-  const total = active.progress_total_seconds || active.estimated_total_seconds || 0;
-  const elapsed = active.run_elapsed_seconds || 0;
-  const live = status === "plotting" && active.plotting_started_at;
-  const secs = live
-    ? Math.max(0, Math.floor(elapsed + Date.now() / 1000 - active.plotting_started_at))
-    : Math.floor(elapsed);
-  const pct = total > 0 ? Math.min(100, (secs / total) * 100) : 0;
+  // The remote is the phone's whole screen, so it is on at phone width and
+  // off everywhere else — and off while the full interface is showing, where
+  // only its own toggle remains.
+  phoneRun.hidden = !phoneMedia.matches;
+  document.body.classList.toggle("phone-remote", phoneMedia.matches && !phoneFull);
+  if (phoneRun.hidden) return;
+  phoneRun.querySelector(".pr-full").textContent =
+    t(phoneFull ? "phone.back_to_remote" : "phone.full_interface");
+  phoneRun.querySelector(".pr-body").hidden = phoneFull;
+  if (phoneFull) return;
 
-  phoneRun.querySelector(".pr-clock").textContent =
-    total > 0 ? formatDuration(Math.max(0, Math.round(total - secs))) : "—";
-  phoneRun.querySelector(".pr-clock-sub").textContent = total > 0
-    ? t("phone.remaining_of", { total: formatDuration(Math.round(total)) })
-    : t(`status.${status}`);
-  phoneRun.querySelector(".progress-fill").style.width = `${pct}%`;
-  const stages = active.stages || [];
-  phoneRun.querySelector(".pr-stage").textContent = stages.length > 1
-    ? t("progress.stage", { n: Math.min(stages.length, (active.current_stage_index || 0) + 1),
-                            total: stages.length })
-    : (active.name || active.filename || "");
-  phoneRun.querySelector(".pr-pct").textContent = total > 0 ? `${Math.round(pct)}%` : "";
+  const busy = !!active && PHONE_BUSY_STATUSES.includes(status);
+  // When a run ends, plot_worker calls set_active(None), so the job that just
+  // finished is the one last_active_id names. Its outcome is the one thing
+  // this screen should still be saying.
+  const finished = !active && s.last_active_id
+    ? s.queue.find((j) => j.job_id === s.last_active_id &&
+                          (j.status === "completed" || j.status === "failed"))
+    : null;
+
+  // The clock and the bar are about a run in progress; there is nothing for
+  // them to say in any other state.
+  const clockWrap = phoneRun.querySelector(".pr-clock-wrap");
+  const progress = phoneRun.querySelector(".pr-progress");
+  clockWrap.hidden = !busy;
+  progress.hidden = !busy;
+  if (busy) {
+    const total = active.progress_total_seconds || active.estimated_total_seconds || 0;
+    const elapsed = active.run_elapsed_seconds || 0;
+    const live = status === "plotting" && active.plotting_started_at;
+    const secs = live
+      ? Math.max(0, Math.floor(elapsed + Date.now() / 1000 - active.plotting_started_at))
+      : Math.floor(elapsed);
+    const pct = total > 0 ? Math.min(100, (secs / total) * 100) : 0;
+
+    phoneRun.querySelector(".pr-clock").textContent =
+      total > 0 ? formatDuration(Math.max(0, Math.round(total - secs))) : "—";
+    phoneRun.querySelector(".pr-clock-sub").textContent = total > 0
+      ? t("phone.remaining_of", { total: formatDuration(Math.round(total)) })
+      : t(`status.${status}`);
+    phoneRun.querySelector(".progress-fill").style.width = `${pct}%`;
+    const stages = active.stages || [];
+    phoneRun.querySelector(".pr-stage").textContent = stages.length > 1
+      ? [t("progress.stage", { n: Math.min(stages.length, (active.current_stage_index || 0) + 1),
+                               total: stages.length }),
+         stageSummary(active, activeStage(active))].filter(Boolean).join(" · ")
+      : (active.name || active.filename || "");
+    phoneRun.querySelector(".pr-pct").textContent = total > 0 ? `${Math.round(pct)}%` : "";
+  }
 
   // The callout carries the one thing the state is waiting on.
   const callout = phoneRun.querySelector(".pr-callout");
@@ -5619,42 +5675,39 @@ function renderPhoneRun() {
     title.textContent = nextPen ? t("phone.load_pen", { pen: nextPen }) : t("phone.load_next_pen");
     body.textContent = penChangeMessage(active);
     callout.hidden = false;
-  } else if (status === "failed") {
+  } else if (finished && finished.status === "failed") {
     callout.classList.add("error");
     label.textContent = t("status.failed");
-    title.textContent = jobErrorText(active) || t("status.failed");
-    body.textContent = "";
+    title.textContent = finished.name || finished.filename || "";
+    body.textContent = jobErrorText(finished) || "";
     callout.hidden = false;
-  } else if (status === "completed") {
+  } else if (finished) {
     callout.classList.add("done");
     label.textContent = t("status.completed");
-    title.textContent = active.name || active.filename || "";
+    title.textContent = finished.name || finished.filename || "";
     body.textContent = "";
     callout.hidden = false;
   } else {
     callout.hidden = true;
   }
 
-  // Primary: the state's single next move, delegated to the real button so
-  // there is one implementation of each action.
-  const primaryFor = { plotting: pauseBtn, paused: resumeBtn,
-                       awaiting_pen_change: continueBtn }[status] || plotBtn;
+  // Primary and secondaries: delegated to the real buttons, so there is one
+  // implementation of each action and a state that offers none — homing, say
+  // — simply shows none.
+  const primarySrc = phonePrimaryOrder().find((b) => b && !b.hidden);
   const primary = phoneRun.querySelector(".pr-primary");
-  primary.textContent = primaryFor.textContent;
-  primary.disabled = primaryFor.disabled || primaryFor.hidden;
-  primary.onclick = () => primaryFor.click();
+  primary.hidden = !primarySrc;
+  if (primarySrc) {
+    primary.textContent = primarySrc.textContent;
+    primary.disabled = primarySrc.disabled;
+    primary.onclick = () => primarySrc.click();
+  }
 
   const sec = phoneRun.querySelector(".pr-secondary");
   sec.replaceChildren();
-  for (const [key, btn] of phoneSecondaryFor(status)) {
-    if (!btn || btn.hidden) continue;
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "neutral";
-    b.textContent = t(key);
-    b.disabled = btn.disabled;
-    b.onclick = () => btn.click();
-    sec.appendChild(b);
+  for (const src of phoneSecondaryOrder()) {
+    if (!src || src.hidden) continue;
+    sec.appendChild(phoneProxy(src, src.className || "neutral"));
   }
 
   // The live knobs. Mirrors of the card's own inputs rather than a second set
@@ -5665,8 +5718,8 @@ function renderPhoneRun() {
   // any other state.
   const liveWrap = phoneRun.querySelector(".pr-live");
   const liveRows = phoneRun.querySelector(".pr-live-rows");
-  const card = cardEls.get(active.job_id);
-  liveWrap.hidden = !(LIVE_STATUSES.includes(status) && card);
+  const card = cardEls.get(active ? active.job_id : null);
+  liveWrap.hidden = !(active && LIVE_STATUSES.includes(status) && card);
   if (!liveWrap.hidden && liveRows.dataset.for !== active.job_id) {
     liveRows.dataset.for = active.job_id;
     liveRows.replaceChildren();
@@ -5719,15 +5772,91 @@ function renderPhoneRun() {
   cal.hidden = !atPause || files.length === 0;
   if (!cal.hidden) {
     rows.replaceChildren();
-    for (const src of files) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "neutral";
-      b.textContent = src.textContent;
-      b.onclick = () => src.click();
-      rows.appendChild(b);
+    for (const src of files) rows.appendChild(phoneProxy(src, "neutral"));
+  }
+
+  // The queue: what is waiting, and the reordering that decides which of them
+  // Plot will take next. Not while a job is on the machine — that screen has
+  // one job and one question.
+  const queueWrap = phoneRun.querySelector(".pr-queue");
+  queueWrap.hidden = busy;
+  if (!busy) {
+    const list = phoneRun.querySelector(".pr-queue-list");
+    list.replaceChildren();
+    for (const job of s.queue) {
+      const li = document.createElement("li");
+      li.className = "pr-job";
+      li.classList.toggle("active", job.job_id === s.active_id);
+
+      const name = document.createElement("span");
+      name.className = "pr-job-name";
+      name.textContent = job.name || job.filename || "";
+
+      const chip = document.createElement("span");
+      chip.className = `status ${job.status}`;
+      chip.textContent = t(`status.${job.status}`);
+
+      const meta = document.createElement("span");
+      meta.className = "pr-job-meta";
+      const est = job.estimated_total_seconds;
+      meta.textContent = [job.paper_size_name || "",
+                          est ? formatDuration(Math.round(est)) : ""]
+        .filter(Boolean).join(" · ");
+
+      li.append(name, chip, meta);
+
+      // The per-job actions belong to the row: reordering and removing are
+      // things you do to an item in a list.
+      const jobCard = cardEls.get(job.job_id);
+      if (jobCard) {
+        const acts = document.createElement("span");
+        acts.className = "pr-job-actions";
+        for (const sel of PHONE_JOB_ACTIONS) {
+          const src = jobCard.querySelector(sel);
+          if (!src || src.hidden) continue;
+          acts.appendChild(phoneProxy(src, "icon-btn"));
+        }
+        if (acts.childElementCount) li.appendChild(acts);
+      }
+      list.appendChild(li);
+    }
+    phoneRun.querySelector(".pr-queue-empty").hidden = s.queue.length > 0;
+  }
+
+  // The machine itself. Pen and motors as long as nothing is driving the pen;
+  // the one-tap moves only while the machine is idle, which is the only state
+  // in which they are accepted. Hidden rather than greyed: a control that
+  // cannot do anything is not worth the room.
+  const penBusy = !!active && PHONE_PEN_BUSY.includes(status);
+  const jogIdle = s.status === "idle";
+  const machine = phoneRun.querySelector(".pr-machine");
+  machine.hidden = penBusy;
+  if (!machine.hidden) {
+    const grid = phoneRun.querySelector(".pr-machine-grid");
+    grid.replaceChildren();
+    for (const src of phoneMachineBtns()) grid.appendChild(phoneProxy(src, "neutral"));
+    const jog = phoneRun.querySelector(".pr-machine-jog");
+    jog.hidden = !jogIdle;
+    if (jogIdle) {
+      jog.replaceChildren();
+      for (const src of phoneJogBtns()) jog.appendChild(phoneProxy(src, "neutral pr-jog-btn"));
     }
   }
+
+  // Placing a drawing is the thing this screen cannot do; say so where there
+  // is room for it, not over a plot in progress.
+  phoneRun.querySelector(".pr-foot").hidden = busy;
+}
+
+if (phoneRun) {
+  phoneRun.querySelector(".pr-full").addEventListener("click", () => {
+    phoneFull = !phoneFull;
+    renderPhoneRun();
+    window.scrollTo(0, 0);
+  });
+  // Rotating the phone, or resizing a desktop window past 720px, changes
+  // which of the two screens is the right one.
+  phoneMedia.addEventListener("change", renderPhoneRun);
 }
 
 function applyTopControls() {
