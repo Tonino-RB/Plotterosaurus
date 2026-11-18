@@ -1947,7 +1947,11 @@ function createCardForJob(job) {
     card.querySelector(".margin-bottom"),
     card.querySelector(".margin-left"),
   ];
-  paperInputs.forEach((el) => el.addEventListener("input", () => onPaperChange(card)));
+  // Commit only, never per keystroke: onPaperChange writes the computed W/H
+  // back into the boxes (orientation swap, 210/297 fallback for an empty box)
+  // and clamps the offsets to the sheet, so running it on a half-typed number
+  // rewrote the box being typed in — "500" in portrait passed through "500 >
+  // 297" and swapped W and H mid-entry.
   paperInputs.forEach((el) => el.addEventListener("change", () => onPaperChange(card)));
   card.querySelectorAll(".orientation button").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2145,25 +2149,35 @@ function createCardForJob(job) {
           (job.status === "plotting" || (isPenHeight && job.status === "awaiting_pen_change"))) return;
       queueCardUpdate(card);
     }));
+  // Live push: a slider drag (which reaches the box as a synthetic "input"
+  // via pairSlider, or from the phone remote) pushes as it moves; typing in
+  // the box itself pushes only on commit (Enter / leaving the field / spinner
+  // click, all of which fire "change"). Pushing per keystroke sent the
+  // intermediate digits — 20 → 15 went 20 → 1 → 15, and a stretch of strokes
+  // was drawn at speed 1.
+  const onLive = (el, fn) => {
+    el.addEventListener("input", (e) => { if (!e.isTrusted) fn(); });
+    el.addEventListener("change", fn);
+  };
   // While this card's job is paused between layers, dragging the pen height
   // also live-moves the physical pen (debounced) so the user can see/feel
   // the new height, the same way the camera picture sliders push live.
-  card.querySelector(".pen-pos-up").addEventListener("input", () => applyLivePenHeight(card, "up"));
-  card.querySelector(".pen-pos-down").addEventListener("input", () => applyLivePenHeight(card, "down"));
+  onLive(card.querySelector(".pen-pos-up"), () => applyLivePenHeight(card, "up"));
+  onLive(card.querySelector(".pen-pos-down"), () => applyLivePenHeight(card, "down"));
   // While this card's job is actively plotting, dragging any of these
   // sliders also pushes the change live to the running plot (see
   // applyLiveSetting) — applied at the next motion/pen command.
-  card.querySelector(".speed-pendown").addEventListener("input", () => applyLiveSetting(card, "speed_pendown", ".speed-pendown"));
-  card.querySelector(".speed-penup").addEventListener("input", () => applyLiveSetting(card, "speed_penup", ".speed-penup"));
-  card.querySelector(".accel").addEventListener("input", () => applyLiveSetting(card, "acceleration", ".accel"));
-  card.querySelector(".accel-penup").addEventListener("input", () => applyLiveSetting(card, "acceleration_penup", ".accel-penup"));
-  card.querySelector(".cornering").addEventListener("input", () => applyLiveSetting(card, "cornering", ".cornering"));
-  card.querySelector(".pen-pos-up").addEventListener("input", () => applyLiveSetting(card, "pen_pos_up", ".pen-pos-up"));
-  card.querySelector(".pen-pos-down").addEventListener("input", () => applyLiveSetting(card, "pen_pos_down", ".pen-pos-down"));
-  card.querySelector(".pen-rate-lower").addEventListener("input", () => applyLiveSetting(card, "pen_rate_lower", ".pen-rate-lower"));
-  card.querySelector(".pen-rate-raise").addEventListener("input", () => applyLiveSetting(card, "pen_rate_raise", ".pen-rate-raise"));
-  card.querySelector(".pen-delay-down").addEventListener("input", () => applyLiveSetting(card, "pen_delay_down", ".pen-delay-down"));
-  card.querySelector(".pen-delay-up").addEventListener("input", () => applyLiveSetting(card, "pen_delay_up", ".pen-delay-up"));
+  onLive(card.querySelector(".speed-pendown"), () => applyLiveSetting(card, "speed_pendown", ".speed-pendown"));
+  onLive(card.querySelector(".speed-penup"), () => applyLiveSetting(card, "speed_penup", ".speed-penup"));
+  onLive(card.querySelector(".accel"), () => applyLiveSetting(card, "acceleration", ".accel"));
+  onLive(card.querySelector(".accel-penup"), () => applyLiveSetting(card, "acceleration_penup", ".accel-penup"));
+  onLive(card.querySelector(".cornering"), () => applyLiveSetting(card, "cornering", ".cornering"));
+  onLive(card.querySelector(".pen-pos-up"), () => applyLiveSetting(card, "pen_pos_up", ".pen-pos-up"));
+  onLive(card.querySelector(".pen-pos-down"), () => applyLiveSetting(card, "pen_pos_down", ".pen-pos-down"));
+  onLive(card.querySelector(".pen-rate-lower"), () => applyLiveSetting(card, "pen_rate_lower", ".pen-rate-lower"));
+  onLive(card.querySelector(".pen-rate-raise"), () => applyLiveSetting(card, "pen_rate_raise", ".pen-rate-raise"));
+  onLive(card.querySelector(".pen-delay-down"), () => applyLiveSetting(card, "pen_delay_down", ".pen-delay-down"));
+  onLive(card.querySelector(".pen-delay-up"), () => applyLiveSetting(card, "pen_delay_up", ".pen-delay-up"));
 
   const transformInputs = [
     card.querySelector(".transform-scale"),
@@ -3529,6 +3543,10 @@ function applyPenPosBounds(card) {
       if (!el) continue;
       el.min = lo;
       el.max = hi;
+      // Runs on every state broadcast: leave a box being typed in alone, or a
+      // half-typed "4" (on the way to 45) is clamped up to the minimum.
+      // clampOnLeave clamps it when the user commits.
+      if (el === document.activeElement) continue;
       const v = parseInt(el.value);
       if (v < lo) el.value = lo;
       else if (v > hi) el.value = hi;
