@@ -60,7 +60,7 @@ Key module layout (`app/`):
 
 ### Concurrency model
 
-Three background queues (`optimize_queue`, `plan_queue`, and the plot worker thread itself) share one budget via `workload.py` so they never fight the Pi's CPU for real plotting priority. Preview generation and vpype optimization each run in their own cancel-killable subprocess, behind their own single-worker queue.
+Three background queues (`optimize_queue`, `plan_queue`, and the plot worker thread itself) share one budget via `workload.py` so they never fight the Pi's CPU for real plotting priority. Preview generation and vpype optimization each run in their own cancel-killable subprocess, behind their own single-worker queue. Niceness does not protect the plot from a thread in this process, because the plot worker also needs the GIL: long CPU-bound work belongs in a subprocess (`measure_layers` is one), and the event loop must not parse (upload routes use `_off_loop`).
 
 ## Testing conventions
 

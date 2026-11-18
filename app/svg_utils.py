@@ -1,5 +1,8 @@
 import itertools
+import json
 import re
+import subprocess
+import sys
 from collections import Counter
 
 from lxml import etree
@@ -1170,7 +1173,26 @@ def measure_layers(svg_path: Path) -> dict[int, dict]:
     No temp file either. Writing a filtered copy of the document first would
     mean multiple megabytes onto an SD card per call, orphaned entirely if the
     service restarts mid-parse.
+
+    Blocks on a subprocess (see app/measure_runner.py) rather than reading here,
+    because this is the one parse long enough to stutter a running plot through
+    the GIL (see app/workload.py).
     """
+    proc = subprocess.run(
+        [sys.executable, "-m", "app.measure_runner", str(svg_path.resolve())],
+        cwd=Path(__file__).parent.parent, capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        lines = proc.stderr.strip().splitlines()
+        raise RuntimeError(lines[-1] if lines else f"rc={proc.returncode}")
+    return {
+        int(index): {**layer, "rect": tuple(layer["rect"]) if layer["rect"] else None}
+        for index, layer in json.loads(proc.stdout).items()
+    }
+
+
+def measure_layers_here(svg_path: Path) -> dict[int, dict]:
+    """The read itself, on the calling thread. Only measure_runner calls this."""
     import vpype
 
     document = vpype.read_multilayer_svg(str(svg_path), quantization=BOUNDS_QUANTIZATION)

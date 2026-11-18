@@ -80,6 +80,16 @@ async def _read_capped(file: UploadFile) -> bytes:
     return b"".join(chunks)
 
 
+async def _off_loop(fn, *args):
+    """Run an upload's blocking step at background priority and await it.
+
+    The upload routes are async because they stream the body, so anything they
+    call directly runs on the event loop at full priority and stops every other
+    request meanwhile, Pause included. See workload.run_background.
+    """
+    return await asyncio.to_thread(workload.run_background, fn, *args)
+
+
 # Web-UI-facing errors carry a stable {code, params} detail instead of an
 # English string, so the browser can localize them (see apiErrText in app.js).
 # Only the unprefixed (web UI) routes use these; the /api/v1/* routes keep
@@ -287,13 +297,13 @@ async def upload(file: UploadFile = File(...)):
         raise _coded(400, "not_svg")
     svg_id = uuid.uuid4().hex[:8]
     path = UPLOAD_DIR / f"{svg_id}.svg"
-    path.write_bytes(data)
+    await _off_loop(path.write_bytes, data)
     try:
-        info = svg_utils.parse_layers(path)
+        info = await _off_loop(svg_utils.parse_layers, path)
     except Exception:
         path.unlink(missing_ok=True)
         raise _coded(400, "invalid_svg")
-    info = _normalize_svg_layers(path, info)
+    info = await _off_loop(_normalize_svg_layers, path, info)
     # Nothing downstream can use a layerless SVG, and the browser used to
     # discover that for itself and abandon the upload — leaving the file (and
     # a queued optimize task for it) behind forever. Reject it here, before
@@ -697,7 +707,8 @@ def _regroup_svg(source_svg_id: str, mode: str) -> tuple[str, dict]:
     new_id = uuid.uuid4().hex[:8]
     dst = UPLOAD_DIR / f"{new_id}.svg"
     try:
-        layer_group.regroup(src, mode, dst)
+        # Below the plotter's priority: the vpype child inherits it.
+        workload.run_background(layer_group.regroup, src, mode, dst)
     except layer_group.RegroupError as e:
         dst.unlink(missing_ok=True)
         raise _coded(422, "regroup_failed", reason=str(e))
@@ -1960,13 +1971,13 @@ async def api_create_job(file: UploadFile = File(...),
             413, f"file exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)}MB limit")
     svg_id = uuid.uuid4().hex[:8]
     path = UPLOAD_DIR / f"{svg_id}.svg"
-    path.write_bytes(data)
+    await _off_loop(path.write_bytes, data)
     try:
-        info = svg_utils.parse_layers(path)
+        info = await _off_loop(svg_utils.parse_layers, path)
     except Exception as e:
         path.unlink(missing_ok=True)
         raise HTTPException(400, f"invalid SVG: {e}")
-    info = _normalize_svg_layers(path, info)
+    info = await _off_loop(_normalize_svg_layers, path, info)
     if not info["layers"]:
         path.unlink(missing_ok=True)
         raise HTTPException(400, "SVG contains no Inkscape layers")
@@ -1983,7 +1994,7 @@ async def api_create_job(file: UploadFile = File(...),
     source_svg_id = svg_id
     layer_mode = meta.layer_mode or "layer"
     if layer_mode != "layer":
-        svg_id, info = _regroup_svg(source_svg_id, layer_mode)
+        svg_id, info = await _off_loop(_regroup_svg, source_svg_id, layer_mode)
 
     paper_width_mm, paper_height_mm, paper_name = _resolve_paper(
         meta.paper_size, info.get("width_mm"), info.get("height_mm"),

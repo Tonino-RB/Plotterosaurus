@@ -8,6 +8,7 @@ That is what makes the board hot and what browns out a marginal supply, and it
 is also what starves the thread writing to the plotter's serial port.
 """
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -15,6 +16,57 @@ from pathlib import Path
 import pytest
 
 from app import export, main, plot_worker, state, svg_utils, workload
+
+
+def test_the_plot_worker_waits_little_for_the_gil():
+    """Every byte of an EBB reply gives the GIL up and waits this long to get it
+    back from a thread parsing a drawing."""
+    assert sys.getswitchinterval() <= 0.001
+
+
+def test_measuring_a_drawing_leaves_this_process(monkeypatch):
+    """A read of up to a minute must not hold the plot worker's GIL. The read is
+    forbidden here, so an answer can only have come from the subprocess, whose
+    result still has to arrive in the shape every reader expects."""
+    def no_inline_read(path):
+        raise AssertionError("read the document in the server's own process")
+
+    monkeypatch.setattr(svg_utils, "measure_layers_here", no_inline_read)
+
+    measured = svg_utils.measure_layers(FIXTURE)
+
+    assert measured
+    assert all(isinstance(index, int) for index in measured)
+    assert all(isinstance(layer["rect"], tuple) for layer in measured.values())
+
+
+def test_a_failed_measurement_still_raises(tmp_path):
+    """ink_cache's retry back-off is driven by this raising."""
+    bad = tmp_path / "bad.svg"
+    bad.write_text("<svg")
+
+    with pytest.raises(RuntimeError):
+        svg_utils.measure_layers(bad)
+
+
+def test_an_upload_parses_off_the_event_loop_below_priority(client, monkeypatch):
+    """The upload routes are async, so a direct parse would stop every request,
+    Pause included, for its whole length at full priority."""
+    seen = {}
+    real = svg_utils.parse_layers
+
+    def watched(path):
+        seen["thread"] = threading.current_thread().name
+        seen["nice"] = os.getpriority(os.PRIO_PROCESS, threading.get_native_id())
+        return real(path)
+
+    monkeypatch.setattr(svg_utils, "parse_layers", watched)
+
+    res = client.post("/upload", files={"file": ("d.svg", FIXTURE.read_bytes())})
+
+    assert res.status_code == 200
+    assert seen["thread"] == "workload-bg"
+    assert seen["nice"] >= os.getpriority(os.PRIO_PROCESS, 0) + workload.NICE
 
 
 def test_only_one_heavy_job_runs_at_a_time():

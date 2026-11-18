@@ -23,13 +23,29 @@ So two rules, and both of them also protect the plot itself:
   being measured can never compete with a pen that is moving. A starved plot
   thread means late serial writes, and late serial writes mean visible
   artefacts on paper.
+
+Priority only settles who gets a core, though, and the plot worker also has to
+win the GIL. pyaxidraw runs in-process and pyserial reads a reply a byte at a
+time, releasing the GIL around every read, so one EBB command takes it back
+around ten times. A niced thread parsing a drawing makes each of those wait a
+full switch interval, which is how a 1ms command became 30-300ms beside a 30ms
+move and the plot stuttered whenever a drawing was loaded. Hence the short
+interval below, and hence the longest parse (svg_utils.measure_layers) running
+in a process of its own, where it cannot hold this one's GIL at all.
 """
 import contextlib
 import logging
 import os
+import sys
 import threading
 
 log = logging.getLogger(__name__)
+
+# How long a thread waiting on the GIL lets the holder run before asking for it.
+# CPython's default is 5ms. Costs background parses nothing measurable on the Pi,
+# and is what keeps the short lxml steps still in this process from stuttering it.
+GIL_SWITCH_INTERVAL_S = 0.0005
+sys.setswitchinterval(GIL_SWITCH_INTERVAL_S)
 
 # One. Raising this trades plot smoothness and thermal headroom for background
 # throughput, which is the wrong way round on a machine whose job is to hold a
