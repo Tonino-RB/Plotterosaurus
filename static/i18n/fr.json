@@ -249,7 +249,7 @@
   "optimize.line_order_left_right": "De gauche à droite",
   "optimize.line_order_right_left": "De droite à gauche",
   "optimize.line_order_band": "Bande (mm) — plus étroite suit la direction plus strictement, plus large réduit les déplacements",
-  "optimize.line_order_note": "Calculé après le placement : il suit donc la page quelle que soit la rotation ou le miroir. Les courbes sont converties en courts segments droits.",
+  "optimize.line_order_note": "Calculé après le placement : il suit donc la page quelle que soit la rotation ou le miroir. Les courbes sont converties en courts segments droits. Les zones séparées par du blanc sont terminées une à une.",
   "layer_type.pattern": "motif",
   "layer_type.text": "texte",
   "layer_type.svg": "svg",

@@ -2,10 +2,12 @@ import hashlib
 import json
 import logging
 import math
+import shutil
 import subprocess
 import sys
 import threading
 import time
+import uuid
 from collections import OrderedDict
 from pathlib import Path
 
@@ -260,6 +262,8 @@ def _stage_preview_cache_key(svg_path: Path, stage: dict, job: dict,
         "ty": job.get("transform_offset_y_mm", 0.0),
         "mx": job.get("transform_mirror_x", False),
         "my": job.get("transform_mirror_y", False),
+        "order": job.get("line_order", "off"),
+        "band": job.get("line_order_band_mm", 20.0),
         "model": config.PLOTTER_MODEL,
         # The active machine is an input to the estimate, not just to the
         # plot: the bed is what the simulation clips against (see
@@ -785,6 +789,54 @@ def _run_preview(preview_svg_path: Path, job: dict,
     return None
 
 
+def _apply_line_order(placed: Path, job: dict, stage_id: str,
+                      cancel_event: threading.Event | None = None) -> None:
+    """Re-order ``placed`` — a transform_to_paper output — in place, per the job's
+    line_order (see app/line_order.py). Raises if the sort failed or was killed.
+
+    The result is kept under a name carrying a hash of the placed file, so the plot
+    reuses what the plan queue already worked out instead of spending another vpype
+    read on it: the two render byte-identical files for the same job. Only the newest
+    is kept per stage, or every placement drag would leave one behind. They go with
+    the drawing, under the ``{svg_id}.*`` cleanup.
+
+    Shares _preview_proc with _run_preview, and watches cancel_event the same way,
+    so a cancel during planning kills whichever of the two is running.
+    """
+    global _preview_proc
+    mode = job.get("line_order", "off")
+    if mode == "off":
+        return
+    band_mm = job.get("line_order_band_mm", 20.0)
+    h = hashlib.sha1(placed.read_bytes())
+    h.update(f"{mode}|{band_mm}".encode())
+    prefix = f"{job['svg_id']}.order{stage_id}."
+    ordered = placed.with_name(f"{prefix}{h.hexdigest()[:16]}.svg")
+    if not ordered.exists():
+        args = [sys.executable, "-m", "app.line_order",
+                str(placed), str(ordered), mode, str(band_mm)]
+        with _preview_lock:
+            proc = subprocess.Popen(args, cwd=Path(__file__).parent.parent,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            _preview_proc = proc
+            try:
+                while True:
+                    try:
+                        _, stderr = proc.communicate(timeout=0.2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if cancel_event is not None and cancel_event.is_set():
+                            proc.terminate()
+            finally:
+                _preview_proc = None
+        if proc.returncode != 0:
+            raise RuntimeError(f"line order failed: {stderr.strip()[-500:]}")
+        for old in placed.parent.glob(f"{prefix}*.svg"):
+            if old != ordered:
+                old.unlink(missing_ok=True)
+    shutil.copyfile(ordered, placed)
+
+
 _ESTIMATE_TOTAL_KEYS = ("estimated_total_seconds", "distance_pendown_m",
                        "distance_total_m", "pen_lifts")
 
@@ -822,7 +874,10 @@ def _compute_stage_preview(job: dict, svg_path: Path, stage: dict, include_orpha
             transform_mirror_y=job.get("transform_mirror_y", False),
             machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
         )
+        _apply_line_order(preview_svg, job, stage_id, cancel_event)
     except Exception:
+        if cancel_event is not None and cancel_event.is_set():
+            return None
         log.exception("compute_preview: filter/transform failed for job %s stage %s",
                       job.get("job_id"), stage_id)
         return None
@@ -1985,9 +2040,13 @@ def _build_styled_svg(job: dict, base: Path, styles: list) -> Path:
         return out
     try:
         # Atomic: a preview fetch may read {svg_id}.styled.svg at any moment.
-        tmp = out.with_name(f".{out.name}.partial")
-        svg_utils.apply_layer_styles(base, tmp, styles)
-        tmp.replace(out)
+        # Unique per build: a plan and a preview can get here for one file at once.
+        tmp = out.with_name(f".{out.stem}.{uuid.uuid4().hex}.partial.svg")
+        try:
+            svg_utils.apply_layer_styles(base, tmp, styles)
+            tmp.replace(out)
+        finally:
+            tmp.unlink(missing_ok=True)
     except Exception:
         log.warning("layer styles failed for job %s; using unstyled file",
                     job.get("job_id"), exc_info=True)
@@ -2591,12 +2650,22 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
                     transform_mirror_y=job.get("transform_mirror_y", False),
                     machine_auto_rotate=config.MACHINE_AUTO_ROTATE,
                 )
+                # On the page as placed, not as the skew correction commands it:
+                # that shear is the machine's defect, not where the ink lands.
+                _apply_line_order(current_svg, job,
+                                  "-".join(str(n) for n in stage["layer_indices"]))
                 stage_machine = config.active_machine()
                 axis_skew.apply_axis_skew(
                     current_svg, stage_machine["skew_deg"],
                     stage_machine.get("skew_true_axis", "x"),
                     job["paper_width_mm"], job["paper_height_mm"], _run_absorb_scale)
             except Exception:
+                # A Cancel that landed during the sort killed its subprocess; that
+                # is the user's cancel, not a bad document.
+                if _cancel_flag.is_set():
+                    _cancel_flag.clear()
+                    state.update_job(job_id, status="cancelled", resume_path=None)
+                    return
                 log.exception("could not render stage %s of job %s", i, job_id)
                 _fail(job_id,
                       "Could not prepare this layer for plotting — the SVG "

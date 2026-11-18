@@ -249,7 +249,7 @@
   "optimize.line_order_left_right": "Da sinistra a destra",
   "optimize.line_order_right_left": "Da destra a sinistra",
   "optimize.line_order_band": "Fascia (mm) — più stretta segue la direzione più rigorosamente, più larga riduce gli spostamenti",
-  "optimize.line_order_note": "Calcolato dopo il posizionamento, quindi segue la pagina con qualsiasi rotazione o specchiatura. Le curve vengono convertite in brevi tratti rettilinei.",
+  "optimize.line_order_note": "Calcolato dopo il posizionamento, quindi segue la pagina con qualsiasi rotazione o specchiatura. Le curve vengono convertite in brevi tratti rettilinei. Le zone separate da spazio bianco vengono completate una alla volta.",
   "layer_type.pattern": "pattern",
   "layer_type.text": "testo",
   "layer_type.svg": "svg",

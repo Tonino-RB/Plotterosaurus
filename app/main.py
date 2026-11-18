@@ -1128,6 +1128,12 @@ class _OptimizeCreateFields(BaseModel):
     optimize_svg_linesimplify: bool = True
     optimize_svg_linesort: bool = True
     optimize_svg_reloop: bool = True
+    # The order the pen draws in, decided on the page after placement (see
+    # app/line_order.py). Separate from the linesort toggle above, which runs on
+    # the document before placement and so cannot honour a direction.
+    line_order: Literal["off", "nearest", "top_bottom", "bottom_top",
+                        "left_right", "right_left"] = "off"
+    line_order_band_mm: float = 20.0
     # "beginner" runs the toggles above automatically at plot start. "expert"
     # instead uses the three raw-command boxes below, run explicitly via
     # POST /jobs/{id}/optimize-expert/execute ahead of time — plot start does
@@ -1148,6 +1154,9 @@ class _OptimizeOptionalFields(BaseModel):
     optimize_svg_linesimplify: bool | None = None
     optimize_svg_linesort: bool | None = None
     optimize_svg_reloop: bool | None = None
+    line_order: Literal["off", "nearest", "top_bottom", "bottom_top",
+                        "left_right", "right_left"] | None = None
+    line_order_band_mm: float | None = None
     optimize_mode: Literal["beginner", "expert"] | None = None
     optimize_expert_1_enabled: bool | None = None
     optimize_expert_1_cmd: str | None = None
@@ -1406,6 +1415,7 @@ _CLAMP_RANGES: dict[str, tuple[float, float]] = {
     "transform_scale": (0.01, 5.0),
     "transform_rotation_deg": (-360.0, 360.0),
     "optimize_svg_tolerance_mm": (0.01, 10.0),
+    "line_order_band_mm": (1.0, 500.0),
     "grid_copies": (2, 64),
     "grid_spacing_x_mm": (0.0, 100.0),
     "grid_spacing_y_mm": (0.0, 100.0),
@@ -1436,6 +1446,7 @@ _NON_NULLABLE_JOB_FIELDS = frozenset({
     "layer_selections", "layer_styles",
     "optimize_svg", "optimize_svg_tolerance_mm", "optimize_svg_linemerge",
     "optimize_svg_linesimplify", "optimize_svg_linesort", "optimize_svg_reloop",
+    "line_order", "line_order_band_mm",
     "optimize_mode", "optimize_expert_1_enabled", "optimize_expert_1_cmd",
     "optimize_expert_2_enabled", "optimize_expert_2_cmd",
     "optimize_expert_3_enabled", "optimize_expert_3_cmd",
@@ -2091,6 +2102,8 @@ async def api_create_job(file: UploadFile = File(...),
         "optimize_svg_linesimplify": pick(meta.optimize_svg_linesimplify, config.OPTIMIZE_SVG_LINESIMPLIFY_DEFAULT),
         "optimize_svg_linesort": pick(meta.optimize_svg_linesort, config.OPTIMIZE_SVG_LINESORT_DEFAULT),
         "optimize_svg_reloop": pick(meta.optimize_svg_reloop, config.OPTIMIZE_SVG_RELOOP_DEFAULT),
+        "line_order": meta.line_order or "off",
+        "line_order_band_mm": pick(meta.line_order_band_mm, 20.0),
         "optimize_mode": meta.optimize_mode or "beginner",
         "optimize_expert_1_enabled": bool(meta.optimize_expert_1_enabled),
         "optimize_expert_1_cmd": pick(meta.optimize_expert_1_cmd, config.OPTIMIZE_EXPERT_1_CMD_DEFAULT),

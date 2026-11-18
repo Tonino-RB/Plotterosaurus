@@ -249,7 +249,7 @@
   "optimize.line_order_left_right": "왼쪽에서 오른쪽으로",
   "optimize.line_order_right_left": "오른쪽에서 왼쪽으로",
   "optimize.line_order_band": "띠 너비 (mm) — 좁을수록 방향을 엄격히 따르고, 넓을수록 이동이 줄어듭니다",
-  "optimize.line_order_note": "배치 후에 계산되므로 회전이나 반전과 관계없이 페이지를 따릅니다. 곡선은 짧은 직선으로 변환됩니다.",
+  "optimize.line_order_note": "배치 후에 계산되므로 회전이나 반전과 관계없이 페이지를 따릅니다. 곡선은 짧은 직선으로 변환됩니다. 여백으로 분리된 영역은 하나씩 차례로 완성합니다.",
   "layer_type.pattern": "패턴",
   "layer_type.text": "텍스트",
   "layer_type.svg": "svg",

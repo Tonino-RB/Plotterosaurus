@@ -124,6 +124,12 @@ All fields are optional. Unspecified booleans, speeds, and `selected` flags fall
   "optimize_svg_linesort":     true,  // Reorder lines to cut pen-up travel.
   "optimize_svg_reloop":       true,  // Randomize closed-path start (cosmetic).
 
+  // The order the pen draws in, decided on the page after placement, so
+  // rotation, mirror, scale and offset are already in it. Works with optimization
+  // on or off and in either mode. Flattens curves when not "off".
+  "line_order":                "off", // "off" | "nearest" | "top_bottom" | "bottom_top" | "left_right" | "right_left"
+  "line_order_band_mm":        20,    // 1–500. Direction modes draw in bands this deep; see below.
+
   // "beginner" runs the toggles above automatically before each plot.
   // "expert" instead uses three raw vpype-command boxes below, run manually
   // from the UI ahead of time — plotting does not re-run vpype for an
@@ -439,6 +445,8 @@ Editable fields:
 | `optimize_svg` | bool | Run the vpype optimization pipeline before planning. |
 | `optimize_svg_tolerance_mm` | number | 0.01–10.0 |
 | `optimize_svg_linemerge`, `optimize_svg_linesimplify`, `optimize_svg_linesort`, `optimize_svg_reloop` | bool | Per-step toggles for the vpype pipeline. |
+| `line_order` | `"off"` \| `"nearest"` \| `"top_bottom"` \| `"bottom_top"` \| `"left_right"` \| `"right_left"` | The order the pen draws in, worked out on the page after placement, each layer on its own (layer order never changes). Lines are first grouped into chunks with clear paper between them (about 5 mm or more), and a chunk is finished before the pen leaves it. `"nearest"` just minimises pen-up travel from the origin. A direction takes the nearest chunk starting within one band of the first one undrawn; inside a chunk it draws in bands: a line belongs to the band its leading edge falls in, bands go strictly in turn, and within one the pen takes the nearest line next. Curves are flattened when not `"off"`. |
+| `line_order_band_mm` | number | 1–500, default 20. How deep each band is, and how far ahead the next chunk may start: narrower follows the direction more strictly, wider travels less. |
 | `optimize_mode` | `"beginner"` \| `"expert"` | See the metadata schema above. |
 | `optimize_expert_1_enabled`, `optimize_expert_2_enabled`, `optimize_expert_3_enabled` | bool | |
 | `optimize_expert_1_cmd`, `optimize_expert_2_cmd`, `optimize_expert_3_cmd` | string | Raw vpype command fragment for that box. |

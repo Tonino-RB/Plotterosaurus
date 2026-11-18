@@ -249,7 +249,7 @@
   "optimize.line_order_left_right": "左から右へ",
   "optimize.line_order_right_left": "右から左へ",
   "optimize.line_order_band": "帯の幅 (mm) — 狭いほど方向に厳密に従い、広いほど移動が減ります",
-  "optimize.line_order_note": "配置の後に計算するため、回転や反転に関わらずページの向きに従います。曲線は短い直線に変換されます。",
+  "optimize.line_order_note": "配置の後に計算するため、回転や反転に関わらずページの向きに従います。曲線は短い直線に変換されます。余白で分かれた領域は、ひとつずつ描き終えてから次へ進みます。",
   "layer_type.pattern": "パターン",
   "layer_type.text": "テキスト",
   "layer_type.svg": "svg",

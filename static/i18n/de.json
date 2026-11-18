@@ -249,7 +249,7 @@
   "optimize.line_order_left_right": "Von links nach rechts",
   "optimize.line_order_right_left": "Von rechts nach links",
   "optimize.line_order_band": "Band (mm) — schmaler folgt der Richtung strenger, breiter spart Wege",
-  "optimize.line_order_note": "Wird nach der Platzierung berechnet und folgt daher der Seite, unabhängig von Drehung oder Spiegelung. Kurven werden in kurze gerade Linien umgewandelt.",
+  "optimize.line_order_note": "Wird nach der Platzierung berechnet und folgt daher der Seite, unabhängig von Drehung oder Spiegelung. Kurven werden in kurze gerade Linien umgewandelt. Durch Weißraum getrennte Bereiche werden einzeln fertiggestellt.",
   "layer_type.pattern": "Muster",
   "layer_type.text": "Text",
   "layer_type.svg": "svg",

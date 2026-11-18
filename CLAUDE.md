@@ -46,6 +46,7 @@ Key module layout (`app/`):
 | `svg_utils.py` | Inkscape-layer parsing/filtering, and rendering a placement decision into an SVG |
 | `ink_cache.py` | Per-layer ink rectangles, measured once per file on a background thread; a selection's rectangle is the union of its layers'. Requests read from memory or are told "not ready" — they never block on vpype |
 | `optimize_queue.py` / `svg_optimize.py` | Single-worker FIFO queue that runs `vpype` (subprocess, cancel-killable) ahead of time on upload/job-create/edit; cached per job and reused across re-plots |
+| `line_order.py` | Decides the order lines are drawn in, on the placed page after `transform_to_paper`: shortest travel or a directional sweep, finishing each white-space-separated chunk before leaving it. Runs as a killable subprocess; the plan and the plot share its cached result |
 | `plan_queue.py` | Single-worker FIFO queue that pre-computes each ready job's time/distance estimate in the background |
 | `workload.py` | The shared budget: one heavy background job at a time across the three background queues, all scheduled below the plot worker's own priority |
 | `camera.py` | Plot recording via a Pi Camera Module 3 + MediaMTX (opt-in, `ENABLE_CAMERA=1`) |

@@ -249,7 +249,7 @@
   "optimize.line_order_left_right": "Van links naar rechts",
   "optimize.line_order_right_left": "Van rechts naar links",
   "optimize.line_order_band": "Band (mm) — smaller volgt de richting strikter, breder verplaatst minder",
-  "optimize.line_order_note": "Berekend na het plaatsen, dus het volgt de pagina ongeacht draaiing of spiegeling. Curven worden omgezet in korte rechte lijnen.",
+  "optimize.line_order_note": "Berekend na het plaatsen, dus het volgt de pagina ongeacht draaiing of spiegeling. Curven worden omgezet in korte rechte lijnen. Gebieden met witruimte ertussen worden één voor één afgemaakt.",
   "layer_type.pattern": "patroon",
   "layer_type.text": "tekst",
   "layer_type.svg": "svg",

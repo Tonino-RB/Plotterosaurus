@@ -249,7 +249,7 @@
   "optimize.line_order_left_right": "从左到右",
   "optimize.line_order_right_left": "从右到左",
   "optimize.line_order_band": "带宽 (mm)——越窄越严格遵循方向,越宽移动越少",
-  "optimize.line_order_note": "在放置之后计算,因此无论旋转或镜像都遵循页面方向。曲线会转换为短直线。",
+  "optimize.line_order_note": "在放置之后计算,因此无论旋转或镜像都遵循页面方向。曲线会转换为短直线。由空白隔开的区域会逐个画完。",
   "layer_type.pattern": "图案",
   "layer_type.text": "文字",
   "layer_type.svg": "svg",
