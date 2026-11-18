@@ -779,6 +779,10 @@ h2 { font-size: 1rem; margin: 0 0 0.5rem 0; color: var(--text-soft); }
 .stage.current .stage-num { background: var(--accent); color: var(--text); }
 .stage.current .stage-status { color: var(--accent-dark); font-weight: 600; }
 .stage.done .stage-num { background: var(--ok); color: #fff; }
+/* The stage waiting at a pen-change pause for the pen you are loading. */
+.stage.next { background: var(--state-attn-bg); color: var(--state-attn-fg); }
+.stage.next .stage-num { background: var(--state-attn-fg); color: var(--state-attn-bg); }
+.stage.next .stage-status, .stage.next .layer-pen { color: var(--state-attn-fg); font-weight: 600; }
 .stage.done .stage-status { color: var(--ok); }
 
 label.inline-check {
@@ -1654,6 +1658,24 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   color: var(--text-soft);
   margin-bottom: 0.3rem;
 }
+/* The layer on the bed (or, at a pen-change pause, the one waiting for its
+   pen), with its ink colour. Loud at the pause: that is when you need it. */
+.progress-layer {
+  display: flex; align-items: center; gap: 0.45rem;
+  font-size: 0.95rem; font-weight: 600;
+  margin-bottom: 0.3rem; overflow-wrap: anywhere;
+}
+.progress-layer[hidden] { display: none; }
+.progress-layer.attn {
+  background: var(--state-attn-bg); color: var(--state-attn-fg);
+  padding: 0.35rem 0.6rem; border-radius: 6px; font-size: 1.05rem;
+}
+.progress-layer-dot {
+  flex: none; width: 0.85em; height: 0.85em; border-radius: 999px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.progress-layer-dot[hidden] { display: none; }
+#top-message.attn { color: var(--state-attn-fg); font-weight: 600; }
 
 /* Place / Prepare / Output. The nine panels keep their ids and handlers; the
    tabs only rank them — per sheet, per plot, per output — so the card stops

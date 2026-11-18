@@ -4584,7 +4584,7 @@ function openLayerColorPopover(card, layerIndex, anchorBtn) {
 
 // Per-stage status is a fixed small set; translate the known ones and fall
 // back to the raw value for anything unexpected.
-const STAGE_STATUS_KEYS = { pending: 1, current: 1, done: 1 };
+const STAGE_STATUS_KEYS = { pending: 1, current: 1, done: 1, next: 1 };
 function stageStatusLabel(st) {
   return STAGE_STATUS_KEYS[st] ? t(`stage_status.${st}`) : st;
 }
@@ -4605,9 +4605,14 @@ function renderStages(card, job) {
   const ctx = cardCtx.get(job.job_id);
   const layerColors = (ctx && ctx.svg && ctx.svg.layerColors) || {};
   const pageColor = (ctx && ctx.svg && ctx.svg.pageColor) || null;
+  // At a pen-change pause nothing is "current": the finished stage is done and
+  // the one waiting for its pen is still pending. That waiting stage is the
+  // one you are loading a pen for, so it gets the highlight.
+  const nextIdx = job.status === "awaiting_pen_change" ? job.current_stage_index : -1;
   job.stages.forEach((s, i) => {
     const li = document.createElement("li");
-    li.className = `stage ${s.status}`;
+    const st = i === nextIdx && s.status === "pending" ? "next" : s.status;
+    li.className = `stage ${st}`;
     const icons = (s.layer_indices || [])
       .map((idx) => layerSwatch(typeByIndex.get(idx), layerColors[idx] || null, pageColor))
       .join("");
@@ -4618,7 +4623,7 @@ function renderStages(card, job) {
       <span class="stage-label">${escapeHtml((s.labels || []).join(", "))}${
         penName ? `<span class="layer-pen">${escapeHtml(penName)}</span>` : ""
       }</span>
-      <span class="stage-status">${escapeHtml(stageStatusLabel(s.status))}</span>`;
+      <span class="stage-status">${escapeHtml(stageStatusLabel(st))}</span>`;
     ol.appendChild(li);
   });
 }
@@ -5405,6 +5410,25 @@ function activeStage(job) {
   return (job.stages || [])[job.current_stage_index || 0] || null;
 }
 
+// "Outline — Micron 05": the layer(s) a stage draws, and its pen when known.
+function stageSummary(job, stage) {
+  if (!stage) return "";
+  const label = (stage.labels || []).join(", ");
+  const pen = stagePenName(job, stage);
+  return pen ? `${label} — ${pen}` : label;
+}
+
+// The ink colour of a stage's first layer: the layer panel's override if it
+// has one, else the colour read off the drawing.
+function stageColor(job, stage) {
+  const idx = stage && (stage.layer_indices || [])[0];
+  if (idx == null) return null;
+  const style = (job.layer_styles || []).find((s) => s.index === idx);
+  if (style && style.stroke) return style.stroke;
+  const ctx = cardCtx.get(job.job_id);
+  return (ctx && ctx.svg && ctx.svg.layerColors && ctx.svg.layerColors[idx]) || null;
+}
+
 // At an awaiting_pen_change pause `current_stage_index` already points at the
 // *next* stage, so the one just finished is the entry before it. Name the pen
 // to swap to when we know it — and say "if needed" when we don't know what's
@@ -5500,7 +5524,8 @@ function renderPhoneRun() {
   if (status === "awaiting_pen_change") {
     callout.classList.add("attn");
     label.textContent = t("phone.waiting_for_you");
-    title.textContent = t("phone.load_next_pen");
+    const nextPen = stagePenName(active, activeStage(active));
+    title.textContent = nextPen ? t("phone.load_pen", { pen: nextPen }) : t("phone.load_next_pen");
     body.textContent = penChangeMessage(active);
     callout.hidden = false;
   } else if (status === "failed") {
@@ -5697,7 +5722,8 @@ function applyTopControls() {
     else if (status === "awaiting_optimize") msg = t("msg.awaiting_optimize");
     else if (status === "optimizing") msg = t("msg.optimizing");
     topMessage.textContent = msg;
-    topMessage.className = active.error ? "error" : "muted";
+    topMessage.className = active.error ? "error"
+      : status === "awaiting_pen_change" ? "attn" : "muted";
   }
 
   // Shutdown button: disabled while the worker is busy so the Pi can't be
@@ -5764,6 +5790,22 @@ function renderProgressWhat(job) {
     ? t("progress.stage", { n: Math.min(total, (job.current_stage_index || 0) + 1), total })
     : "";
   whatEl.textContent = [name, stage].filter(Boolean).join(" · ");
+
+  // Which layer, in which pen — the thing you check from across the room.
+  // Only for a staged run: a single stage is the whole job, already named.
+  const layerEl = queueProgress.querySelector(".progress-layer");
+  if (!layerEl) return;
+  const st = total > 1 ? activeStage(job) : null;
+  layerEl.hidden = !st;
+  if (!st) return;
+  const atPause = job.status === "awaiting_pen_change";
+  layerEl.classList.toggle("attn", atPause);
+  const dot = layerEl.querySelector(".progress-layer-dot");
+  const color = stageColor(job, st);
+  dot.hidden = !color;
+  if (color) dot.style.background = color;
+  layerEl.querySelector(".progress-layer-text").textContent =
+    t(atPause ? "progress.next_layer" : "progress.now_drawing", { layer: stageSummary(job, st) });
 }
 
 function renderHeldProgress(elapsedSecs, estTotal) {
