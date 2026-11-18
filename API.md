@@ -283,7 +283,7 @@ All endpoints take no body, return `{"ok": true}` on success, and respond `409 C
 
 | Method | Path | What it does | 409 conditions |
 |---|---|---|---|
-| `POST` | `/api/v1/queue/plot` | Plot the topmost `ready` job. The run ends with that job — nothing advances to the next one on its own. | No `ready` job; a job is already plotting. |
+| `POST` | `/api/v1/queue/plot` | Plot the topmost `ready` job. The run ends with that job — nothing advances to the next one on its own. If the carriage is parked at the bed's far corner (within 1 mm of where `/pen/jog-park` leaves it), the plot would start there, so it is refused unless the body is `{"return_to_paper_origin": true}`, which first walks the carriage to the paper origin (as `/pen/jog-paper-origin`). | No `ready` job; a job is already plotting; the carriage is parked and `return_to_paper_origin` was not sent. |
 | `POST` | `/api/v1/queue/pause` | Pause the active plot. Pen is raised; resumable. | No actively-plotting job. |
 | `POST` | `/api/v1/queue/pause-at-pen-up` | Soft pause: defer until the next pen lift, so the pen doesn't stop mid-stroke (useful for pump-action pens). Pauses immediately if the pen is already up. While pending, the snapshot field `pause_at_pen_up_pending` is `true`. | No actively-plotting job. |
 | `POST` | `/api/v1/queue/resume` | Resume a paused plot. | No paused job; missing resume data. |

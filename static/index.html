@@ -257,6 +257,19 @@
     </div>
   </div>
 
+  <!-- Plot pressed with the carriage parked at the bed's far corner (⇲, or a
+       job's park on completion): the plot would start there. -->
+  <div id="parked-modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="parked-title">
+      <h2 id="parked-title" data-i18n="parked.title">The carriage is parked</h2>
+      <p class="muted" id="parked-note"></p>
+      <div class="actions">
+        <button id="parked-cancel" class="neutral" data-i18n="common.cancel">Cancel</button>
+        <button id="parked-confirm" class="primary"></button>
+      </div>
+    </div>
+  </div>
+
   <div id="below-origin-modal" class="modal" hidden>
     <div class="modal-card">
       <h2 data-i18n="origin.below_title">Move past the origin?</h2>

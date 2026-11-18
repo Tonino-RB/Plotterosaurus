@@ -1898,6 +1898,31 @@ def _park_target() -> tuple[float, float]:
             max(0.0, bed_h_mm - PARK_MARGIN_MM))
 
 
+# How close to the park corner still counts as parked: a carriage nudged a
+# fraction of a millimetre from it with the fine-tune window is still there.
+PARK_TOLERANCE_MM = 1.0
+
+
+def carriage_parked() -> bool:
+    """Is the carriage standing at the park corner (see _park_target)? From
+    there the next plot would start at the far end of the bed, so Plot asks
+    first (see parked_start_needs_asking)."""
+    x, y = state.manual_origin_offset()
+    tx, ty = _park_target()
+    return abs(x - tx) <= PARK_TOLERANCE_MM and abs(y - ty) <= PARK_TOLERANCE_MM
+
+
+def parked_start_needs_asking() -> bool:
+    """Would Plot start a job right now from the park corner? Only then is
+    there anything to ask: a run already in progress makes start_plot a
+    no-op, and with nothing to plot it does nothing either."""
+    if _worker_thread is not None and _worker_thread.is_alive():
+        return False
+    if state.next_paused_job() is None and state.next_ready_job() is None:
+        return False
+    return carriage_parked()
+
+
 def jog_to_park() -> None:
     """Walk the carriage to the far corner of the bed (see _park_target), out
     of the way of the sheet. An absolute spot, like jog_to_paper_origin, and

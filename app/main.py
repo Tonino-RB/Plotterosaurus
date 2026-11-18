@@ -2169,11 +2169,17 @@ async def api_create_job(file: UploadFile = File(...),
     return job
 
 
+class StartRequest(BaseModel):
+    # Plot was pressed with the carriage parked at the bed's far corner, and
+    # the user chose to walk it back to the machine's paper origin first.
+    return_to_paper_origin: bool = False
+
+
 # Queue control (public) ---------------------------------------------------
 # Thin wrappers around the existing /queue/* routes with auth bolted on.
 
 @app.post("/api/v1/queue/plot", dependencies=[Depends(require_api_key)])
-def api_queue_plot():
+def api_queue_plot(req: StartRequest | None = None):
     if not any(j["status"] == "ready" for j in state.snapshot()["queue"]):
         raise HTTPException(409, "no ready job to plot")
     active = state.active_job()
@@ -2181,7 +2187,11 @@ def api_queue_plot():
         "plotting", "planning", "paused", "awaiting_pen_change", "homing",
     ):
         raise HTTPException(409, "a job is already plotting")
-    plot_worker.start_plot()
+    if plot_worker.parked_start_needs_asking() and not (req and req.return_to_paper_origin):
+        raise HTTPException(
+            409, "the carriage is parked at the bed's far corner; send "
+                 '{"return_to_paper_origin": true} to walk it back to the paper origin first')
+    _start_unless_parked(req)
     return {"ok": True}
 
 
@@ -2357,9 +2367,30 @@ def requeue_job(job_id: str):
 
 # Queue control ----------------------------------------------------------
 
-@app.post("/queue/start")
-def start_queue():
+def _start_unless_parked(req: StartRequest | None) -> None:
+    """Start the next job — but not from the park corner without asking.
+
+    A carriage left parked (⇲, or a job's park_on_complete) would make the next
+    plot start at the far end of the bed. So when a job would start from there,
+    refuse with ``carriage_parked`` and the paper origin it could go back to;
+    the same request with return_to_paper_origin walks it there (the ⇱ move,
+    guards and all) and then starts."""
+    if plot_worker.parked_start_needs_asking():
+        if not (req and req.return_to_paper_origin):
+            machine = config.active_machine()
+            raise _coded(409, "carriage_parked",
+                         x=f"{machine.get('paper_origin_x_mm', 0.0):g}",
+                         y=f"{machine.get('paper_origin_y_mm', 0.0):g}")
+        try:
+            plot_worker.jog_to_paper_origin()
+        except RuntimeError as e:
+            raise _worker_error(e)
     plot_worker.start_plot()
+
+
+@app.post("/queue/start")
+def start_queue(req: StartRequest | None = None):
+    _start_unless_parked(req)
     return {"ok": True}
 
 

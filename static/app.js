@@ -1331,8 +1331,7 @@ calibrationList.addEventListener("click", async (ev) => {
         body: JSON.stringify({ new_index: 0 }),
       });
       if (!moveRes.ok) throw new Error(await readErr(moveRes));
-      const startRes = await fetch("/queue/start", { method: "POST" });
-      if (!startRes.ok) throw new Error(await readErr(startRes));
+      await startPlot();
     }
     uploadError.hidden = true;
     uploadError.textContent = "";
@@ -5080,7 +5079,54 @@ async function moveJobTo(id, index) {
 
 plotBtn.addEventListener("click", async () => {
   await flushPendingCardUpdates();
-  postAction("/queue/start");
+  try {
+    await startPlot();
+  } catch (e) {
+    topMessage.textContent = t("error.request_failed", { message: e.message });
+    topMessage.className = "error";
+  }
+});
+
+// Start the next job — unless the carriage is parked at the bed's far corner,
+// where the plot would start (see main._start_unless_parked). Then ask: walk it
+// back to the machine's paper origin and plot, or don't start. Throws on any
+// other refusal; returns whether the plot was started.
+const parkedModal = $("parked-modal");
+async function startPlot(returnToPaperOrigin = false) {
+  const res = await fetch("/queue/start", returnToPaperOrigin
+    ? { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ return_to_paper_origin: true }) }
+    : { method: "POST" });
+  if (res.ok) return true;
+  const text = await res.text();
+  let detail = null;
+  try { detail = JSON.parse(text).detail; } catch {}
+  if (detail && detail.code === "carriage_parked") {
+    askParked(detail.params || {});
+    return false;
+  }
+  throw new Error(detail != null ? apiErrText(detail) : text);
+}
+function askParked(origin) {
+  $("parked-note").textContent = t("parked.note", origin);
+  $("parked-confirm").textContent = t("parked.confirm", origin);
+  parkedModal.hidden = false;
+  $("parked-confirm").focus();
+}
+function closeParked() { parkedModal.hidden = true; }
+$("parked-cancel").addEventListener("click", closeParked);
+parkedModal.addEventListener("click", (e) => { if (e.target === parkedModal) closeParked(); });
+parkedModal.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); closeParked(); }
+});
+$("parked-confirm").addEventListener("click", async () => {
+  closeParked();
+  try {
+    await startPlot(true);
+  } catch (e) {
+    topMessage.textContent = t("error.request_failed", { message: e.message });
+    topMessage.className = "error";
+  }
 });
 pauseBtn.addEventListener("click", () => postAction("/queue/pause"));
 pausePenUpBtn.addEventListener("click", () => postAction("/queue/pause-at-pen-up"));
