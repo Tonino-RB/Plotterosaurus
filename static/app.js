@@ -2136,17 +2136,16 @@ function createCardForJob(job) {
    card.querySelector(".pen-delay-down"),
    card.querySelector(".pen-delay-up")]
     .forEach((el) => el.addEventListener("change", () => {
-      // While the job is actively plotting (speed/accel/pen height) or
-      // paused at a pen-change (pen height), the "input" listeners below
-      // already pushed this value live and it's already persisted
-      // server-side (see applyLiveSetting/applyLivePenHeight and
-      // set_live_plot_settings/set_live_pen_heights). A full-form PATCH here
-      // would just hit the "can't edit an active job" guard and surface a
-      // spurious save-failed error for a value that in fact did apply.
+      // While the job is on the machine (plotting, paused, or at a pen
+      // change), the onLive listeners below already pushed this value live
+      // and it's already persisted server-side (see applyLiveSetting/
+      // applyLivePenHeight and set_live_plot_settings/set_live_pen_heights).
+      // A full-form PATCH here would just hit the "can't edit an active job"
+      // guard and surface a spurious save-failed error for a value that in
+      // fact did apply.
       const job = serverState.queue.find((j) => j.job_id === card.dataset.id);
-      const isPenHeight = el.classList.contains("pen-pos-up") || el.classList.contains("pen-pos-down");
       if (job && job.job_id === serverState.active_id &&
-          (job.status === "plotting" || (isPenHeight && job.status === "awaiting_pen_change"))) return;
+          LIVE_STATUSES.includes(job.status)) return;
       queueCardUpdate(card);
     }));
   // Live push: a slider drag (which reaches the box as a synthetic "input"
@@ -2486,25 +2485,23 @@ function startTitleRename(card) {
   });
 }
 
-// The eleven knobs /queue/live-settings accepts, split by when the change
-// actually bites. cornering and acceleration_penup feed ad.params, which
-// plot_run() reads once per stage when it plans the trajectory, so a change to
-// those only takes effect from the next layer; the rest land at the next
-// pause_check(). See set_live_plot_settings in plot_worker.py — this list is
-// that function's, and the two must not drift apart.
-const LIVE_KNOBS_NOW = [
-  ".speed-pendown", ".speed-penup", ".accel",
+// The knobs /queue/live-settings accepts besides pen height. All of them bite
+// from the next path: pyaxidraw plans each path just before drawing it. See
+// set_live_plot_settings in plot_worker.py — this list is that function's,
+// and the two must not drift apart.
+const LIVE_KNOBS = [
+  ".speed-pendown", ".speed-penup", ".accel", ".accel-penup", ".cornering",
   ".pen-rate-lower", ".pen-rate-raise", ".pen-delay-down", ".pen-delay-up",
 ];
-const LIVE_KNOBS_NEXT_STAGE = [".accel-penup", ".cornering"];
 const PEN_HEIGHT_KNOBS = [".pen-pos-up", ".pen-pos-down"];
 
 // Which of them this job's current status will actually accept.
 //
-// Three different backends sit behind these inputs and each refuses in a
-// different state: PATCH /jobs/{id} rejects anything but ready/completed/
-// failed/cancelled, set_live_plot_settings demands "plotting", and
-// set_live_pen_heights demands "awaiting_pen_change". Left unguarded the
+// Two backends sit behind these inputs: PATCH /jobs/{id} for a job that is
+// not on the machine (ready/completed/failed/cancelled), and
+// set_live_plot_settings for the active job while plotting, paused, or at a
+// pen change (pen height at a pen change also test-moves the pen via
+// set_live_pen_heights). Left unguarded the
 // inputs look editable in every state and a drag at a pen-change pause falls
 // through to the PATCH, which answers 409. Disable instead of lying.
 // The blanket active-job disable, with one exemption.
@@ -2562,23 +2559,15 @@ function syncParamEditability(card, job) {
   const editable = ["ready", "completed", "failed", "cancelled"].includes(job.status);
   const plotting = active && job.status === "plotting";
   const atPenChange = active && job.status === "awaiting_pen_change";
+  const paused = active && job.status === "paused";
 
-  const speeds = editable || plotting;
-  const heights = editable || plotting || atPenChange;
-  let why = "";
-  if (!speeds && atPenChange) why = t("card.params_locked_pen_change");
-  else if (!speeds) why = t("card.params_locked_busy", { status: t(`status.${job.status}`) });
+  const ok = editable || plotting || atPenChange || paused;
+  const why = ok ? "" : t("card.params_locked_busy", { status: t(`status.${job.status}`) });
 
-  for (const sel of [...LIVE_KNOBS_NOW, ...LIVE_KNOBS_NEXT_STAGE]) {
+  for (const sel of [...LIVE_KNOBS, ...PEN_HEIGHT_KNOBS]) {
     for (const el of card.querySelectorAll(`${sel}, ${sel}-slider`)) {
-      el.disabled = !speeds;
-      el.title = speeds ? "" : why;
-    }
-  }
-  for (const sel of PEN_HEIGHT_KNOBS) {
-    for (const el of card.querySelectorAll(`${sel}, ${sel}-slider`)) {
-      el.disabled = !heights;
-      el.title = heights ? "" : why;
+      el.disabled = !ok;
+      el.title = why;
     }
   }
 
@@ -2586,6 +2575,7 @@ function syncParamEditability(card, job) {
   if (note) {
     note.textContent = plotting ? t("card.params_live_note")
       : atPenChange ? t("card.params_live_note_pen_change")
+      : paused ? t("card.params_live_note_paused")
       : why || t("card.params_live_note_idle");
     note.classList.toggle("warn", !!why);
   }
@@ -2635,6 +2625,7 @@ function updateCard(card, job) {
   updateGridArrangement(card, job);
   syncOptimizeExpertUndoBtn(card, job);
   applyPenPosBounds(card);
+  syncLiveJobControls(card, job, ctx);
   syncParamEditability(card, job);
   if (job.estimated_total_seconds) subParts.push(formatDuration(Math.round(job.estimated_total_seconds)));
   // Surface the SVG-level pre-optimize state on queued cards so the user knows
@@ -4166,28 +4157,57 @@ function syncFirstLayerPenToJobControls(card, job) {
   const patch = {};
   for (const k of PEN_OVERRIDE_KEYS) patch[k] = first[k];
   Object.assign(job, patch);
-  const rateSel = { speed_pendown: ".speed-pendown", speed_penup: ".speed-penup",
-    acceleration: ".accel", acceleration_penup: ".accel-penup",
-    pen_rate_lower: ".pen-rate-lower", pen_rate_raise: ".pen-rate-raise" };
-  const plainSel = { cornering: ".cornering", pen_pos_up: ".pen-pos-up",
-    pen_pos_down: ".pen-pos-down", pen_delay_down: ".pen-delay-down",
-    pen_delay_up: ".pen-delay-up" };
-  for (const [key, sel] of Object.entries(rateSel)) {
-    const el = card.querySelector(sel);
-    if (!el) continue;
-    el.value = String(rateFromStored(key, patch[key]));
-    const s = card.querySelector(sel + "-slider");
-    if (s) { s.value = el.value; updateSliderProgress(s); }
-  }
-  for (const [key, sel] of Object.entries(plainSel)) {
-    const el = card.querySelector(sel);
-    if (!el) continue;
-    el.value = patch[key];
-    const s = card.querySelector(sel + "-slider");
-    if (s) { s.value = el.value; updateSliderProgress(s); }
-  }
+  for (const key of PEN_OVERRIDE_KEYS) setJobControlInput(card, key, patch[key]);
   applyPenPosBounds(card);
   queueCardUpdate(card, patch);
+}
+
+// The job card's input for each PEN_OVERRIDE_KEYS knob. The six rate knobs
+// are shown in the active units_mode; the rest are raw pyaxidraw values.
+const RATE_CONTROL_SEL = { speed_pendown: ".speed-pendown", speed_penup: ".speed-penup",
+  acceleration: ".accel", acceleration_penup: ".accel-penup",
+  pen_rate_lower: ".pen-rate-lower", pen_rate_raise: ".pen-rate-raise" };
+const PLAIN_CONTROL_SEL = { cornering: ".cornering", pen_pos_up: ".pen-pos-up",
+  pen_pos_down: ".pen-pos-down", pen_delay_down: ".pen-delay-down",
+  pen_delay_up: ".pen-delay-up" };
+
+// Write a stored job-control value into its input and paired slider. Returns
+// false (and writes nothing) when that input is being typed in or dragged.
+function setJobControlInput(card, key, stored, { unlessFocused = false } = {}) {
+  const sel = RATE_CONTROL_SEL[key] || PLAIN_CONTROL_SEL[key];
+  const el = sel && card.querySelector(sel);
+  if (!el) return false;
+  const s = card.querySelector(sel + "-slider");
+  if (unlessFocused && (document.activeElement === el || (s && document.activeElement === s))) {
+    return false;
+  }
+  el.value = RATE_CONTROL_SEL[key] ? String(rateFromStored(key, stored)) : stored;
+  if (s) { s.value = el.value; updateSliderProgress(s); }
+  return true;
+}
+
+// The card's knobs are filled once, at creation — but while its job is on the
+// machine the server moves them on its own: each stage seeds its pen's values
+// onto the job as it starts. Follow the server then, or the card keeps showing
+// the previous pen's height until a reload. At a pen-change pause, show the
+// upcoming stage's values: what the next pen will draw with, and what an edit
+// made there is written onto (see _persist_paused_edit).
+function syncLiveJobControls(card, job, ctx) {
+  if (job.job_id !== serverState.active_id || !LIVE_STATUSES.includes(job.status)) {
+    ctx.liveControls = null;
+    return;
+  }
+  const stage = job.status === "awaiting_pen_change" ? activeStage(job) : null;
+  const seen = ctx.liveControls || (ctx.liveControls = {});
+  let penPosMoved = false;
+  for (const key of PEN_OVERRIDE_KEYS) {
+    const val = stage?.[key] ?? job[key];
+    if (val == null || seen[key] === val) continue;
+    if (!setJobControlInput(card, key, val, { unlessFocused: true })) continue;
+    seen[key] = val;
+    if (key.startsWith("pen_pos_")) penPosMoved = true;
+  }
+  if (penPosMoved) applyPenPosBounds(card);
 }
 
 // ───── Per-layer colour popover ────────────────────────────────────────────
@@ -5129,15 +5149,17 @@ function applyLivePenHeight(card, which) {
   }, 300);
 }
 
-// Live speed/pen-height push while a plot is actively running (as opposed to
-// applyLivePenHeight above, which only fires at an awaiting_pen_change pause
-// and does a physical test move). The two gates are mutually exclusive by
-// status, so both sets of listeners can safely share the pen-pos-up/down
-// inputs. See set_live_plot_settings in plot_worker.py.
+// Live push of every knob while the active job is on the machine: plotting
+// (bites from the next path), or paused / at a pen change (saved for when the
+// pen moves again). Pen height at a pen change is left to applyLivePenHeight
+// above, which also does a physical test move — so both sets of listeners can
+// safely share the pen-pos-up/down inputs. See set_live_plot_settings.
+const LIVE_STATUSES = ["plotting", "paused", "awaiting_pen_change"];
 const liveSettingsDebounceTimers = {};
 function applyLiveSetting(card, field, selector) {
   const job = serverState.queue.find((j) => j.job_id === card.dataset.id);
-  if (!job || job.job_id !== serverState.active_id || job.status !== "plotting") return;
+  if (!job || job.job_id !== serverState.active_id || !LIVE_STATUSES.includes(job.status)) return;
+  if (job.status === "awaiting_pen_change" && field.startsWith("pen_pos_")) return;
   clearTimeout(liveSettingsDebounceTimers[field]);
   liveSettingsDebounceTimers[field] = setTimeout(async () => {
     try {
@@ -5179,6 +5201,12 @@ function stagePenName(job, stage) {
   return pens.every((p) => p === pens[0]) ? pens[0] : null;
 }
 
+// The stage the run is on — while plotting, the one drawing; at a pen-change
+// pause, the one waiting for its pen (current_stage_index points at both).
+function activeStage(job) {
+  return (job.stages || [])[job.current_stage_index || 0] || null;
+}
+
 // At an awaiting_pen_change pause `current_stage_index` already points at the
 // *next* stage, so the one just finished is the entry before it. Name the pen
 // to swap to when we know it — and say "if needed" when we don't know what's
@@ -5218,19 +5246,19 @@ function phoneSecondaryFor(status) {
 }
 
 // The eleven live-adjustable knobs, in the order they matter at the machine.
-// [card selector, label key, only takes effect next layer]
+// [card selector, label key]
 const PHONE_LIVE_KNOBS = [
-  [".speed-pendown", "speed.pendown_label", false],
-  [".speed-penup", "speed.penup_label", false],
-  [".accel", "speed.accel_label", false],
-  [".pen-pos-up", "pen_height.up_label", false],
-  [".pen-pos-down", "pen_height.down_label", false],
-  [".pen-rate-lower", "pen_height.rate_lower_label", false],
-  [".pen-rate-raise", "pen_height.rate_raise_label", false],
-  [".pen-delay-down", "pen_height.delay_down_label", false],
-  [".pen-delay-up", "pen_height.delay_up_label", false],
-  [".cornering", "speed.cornering_label", true],
-  [".accel-penup", "speed.accel_penup_label", true],
+  [".speed-pendown", "speed.pendown_label"],
+  [".speed-penup", "speed.penup_label"],
+  [".accel", "speed.accel_label"],
+  [".pen-pos-up", "pen_height.up_label"],
+  [".pen-pos-down", "pen_height.down_label"],
+  [".pen-rate-lower", "pen_height.rate_lower_label"],
+  [".pen-rate-raise", "pen_height.rate_raise_label"],
+  [".pen-delay-down", "pen_height.delay_down_label"],
+  [".pen-delay-up", "pen_height.delay_up_label"],
+  [".cornering", "speed.cornering_label"],
+  [".accel-penup", "speed.accel_penup_label"],
 ];
 
 function renderPhoneRun() {
@@ -5319,22 +5347,23 @@ function renderPhoneRun() {
   // of controls: each one writes to the card input and fires the event the
   // card already listens for, so the debounce, the unit conversion and the
   // POST are the implementation that is already there and already tested.
-  // Only while plotting — set_live_plot_settings refuses in any other state.
+  // Only while the job is on the machine — set_live_plot_settings refuses in
+  // any other state.
   const liveWrap = phoneRun.querySelector(".pr-live");
   const liveRows = phoneRun.querySelector(".pr-live-rows");
   const card = cardEls.get(active.job_id);
-  liveWrap.hidden = !(status === "plotting" && card);
+  liveWrap.hidden = !(LIVE_STATUSES.includes(status) && card);
   if (!liveWrap.hidden && liveRows.dataset.for !== active.job_id) {
     liveRows.dataset.for = active.job_id;
     liveRows.replaceChildren();
-    for (const [sel, labelKey, nextLayer] of PHONE_LIVE_KNOBS) {
+    for (const [sel, labelKey] of PHONE_LIVE_KNOBS) {
       const src = card.querySelector(sel);
       if (!src) continue;
       const row = document.createElement("label");
       row.className = "pr-live-row";
       const name = document.createElement("span");
       name.className = "pr-live-name";
-      name.textContent = t(labelKey) + (nextLayer ? " \u00b7 " + t("card.takes_effect_next_layer") : "");
+      name.textContent = t(labelKey);
       const val = document.createElement("span");
       val.className = "pr-live-val";
       val.textContent = src.value;

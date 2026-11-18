@@ -667,11 +667,10 @@ def _apply_pending_live_settings(ad: axidraw.AxiDraw) -> None:
         ad.options.pen_delay_down = pending["pen_delay_down"]
     if "pen_delay_up" in pending:
         ad.options.pen_delay_up = pending["pen_delay_up"]
-    # cornering and accel_rate_pu are ad.params, consumed when plot_run() plans
-    # the stage's trajectory up front — a mid-stage change lands but only bites
-    # from the next stage (same cross-stage limitation set_live_pen_heights
-    # documents). pen_delay_*/pen_rate_* above are read per pen event and apply
-    # within the stage.
+    # cornering and accel_rate_pu are ad.params. pyaxidraw plans each path's
+    # trajectory just before feeding it (plot_polyline -> motion.trajectory,
+    # compute_segment for pen-up travel) and reads both fresh each time, so
+    # like the speeds they bite from the next path.
     if "cornering" in pending:
         ad.params.cornering = pending["cornering"]
     if "acceleration_penup" in pending or "acceleration" in pending:
@@ -1816,7 +1815,7 @@ def set_live_pen_heights(pen_pos_up: int | None, pen_pos_down: int | None,
     if pen_pos_down is not None:
         updates["pen_pos_down"] = pen_pos_down
     if updates:
-        state.update_job(job["job_id"], **updates)
+        _persist_paused_edit(job, updates)
 
     ad = axidraw.AxiDraw()
     ad.interactive()
@@ -1836,19 +1835,20 @@ def set_live_plot_settings(speed_pendown: int | None = None, speed_penup: int | 
                            pen_pos_down: int | None = None, pen_rate_lower: int | None = None,
                            pen_rate_raise: int | None = None, pen_delay_down: int | None = None,
                            pen_delay_up: int | None = None) -> None:
-    """Live-adjust speed/pen-height while a stage is actively plotting. Applied
-    at the next pause_check() checkpoint (i.e. the next motion/pen command) —
-    see _LiveAdjustAxiDraw. Persists onto the job so the UI reflects it and
-    later stages default to it (a per-stage speed override, used for
-    layer-encoded speeds in multi-stage jobs, can still take precedence at the
-    next stage boundary — same limitation set_live_pen_heights already has for
-    pen height across stages).
+    """Live-adjust any of the eleven job-control knobs while a run is on the
+    machine. Plotting, it is applied at the next pause_check() checkpoint and
+    bites from the next path — see _LiveAdjustAxiDraw. Persists onto the job
+    so the UI reflects it and later stages default to it (a later layer's own
+    pen override still takes precedence when that layer starts).
 
-    cornering and acceleration_penup drive ad.params values that plot_run()
-    consumes when it plans a stage's trajectory, so a change to those only
-    takes effect from the next stage; the rest apply within the current one."""
+    Paused (mid-stage or at a pen change) there is no driver to push to: the
+    value is only persisted, and the resumed or next stage picks it up — see
+    _persist_paused_edit."""
     job = state.active_job()
-    if job is None or job["status"] != "plotting" or _current_ad is None:
+    if job is None:
+        raise RuntimeError("Plotter is not actively plotting")
+    paused = job["status"] in ("paused", "awaiting_pen_change")
+    if not paused and (job["status"] != "plotting" or _current_ad is None):
         raise RuntimeError("Plotter is not actively plotting")
     updates = {}
     for key, val in (("speed_pendown", speed_pendown), ("speed_penup", speed_penup),
@@ -1861,6 +1861,9 @@ def set_live_plot_settings(speed_pendown: int | None = None, speed_penup: int | 
             updates[key] = val
     if not updates:
         return
+    if paused:
+        _persist_paused_edit(job, updates)
+        return
     global _pending_live_settings
     with _live_settings_lock:
         _pending_live_settings = {**(_pending_live_settings or {}), **updates}
@@ -1870,6 +1873,24 @@ def set_live_plot_settings(speed_pendown: int | None = None, speed_penup: int | 
                                   "acceleration_penup", "cornering", "pen_rate_lower",
                                   "pen_rate_raise", "pen_delay_down", "pen_delay_up")):
         _schedule_live_estimate_recompute(job["job_id"])
+
+
+def _persist_paused_edit(job: dict, updates: dict) -> None:
+    """Save a knob edit made while the run is paused.
+
+    Mid-stage ("paused") the job record is enough: a res_plot resume never
+    reseeds it. At a pen change the upcoming stage is about to seed its own
+    pen's overrides onto the job (_run_staged_loop_impl), which would silently
+    undo an edit made for exactly that stage — so the edit is written onto the
+    stage too. current_stage_index already points at the upcoming stage."""
+    fields = dict(updates)
+    if job["status"] == "awaiting_pen_change":
+        i = job["current_stage_index"]
+        stages = [dict(s) for s in job["stages"]]
+        if i < len(stages):
+            stages[i] = {**stages[i], **updates}
+            fields["stages"] = stages
+    state.update_job(job["job_id"], **fields)
 
 
 def _schedule_live_estimate_recompute(job_id: str) -> None:

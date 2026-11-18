@@ -69,7 +69,7 @@ I also had a look at [saxi](https://github.com/nornagon/saxi), but it didn't sup
 - UI Pause / Resume / Cancel — cancel returns to origin via `res_home`
 - "Pause at Pen Lift" — a deferred pause that waits for the next pen-up so pump-action pens don't leave a dot mid-stroke
 - "Redraw last (mm)" from a paused plot: rewind the resume point by a chosen distance of pen-down travel and carry on, so a stretch a dry or skipping pen missed is traced again without restarting the job (clamped to the start of the layer currently plotting)
-- Live speed / acceleration / cornering / pen-height / pen-timing adjustment while a stage is actively plotting, applied at the next motion checkpoint; most changes also recalibrate the remaining-time estimate in the background so the progress bar stays accurate. Cornering and pen-up acceleration are planned per stage, so a mid-plot change to those takes effect from the next layer
+- Live speed / acceleration / cornering / pen-height / pen-timing adjustment while a job is on the machine: plotting, every change takes effect from the next path, and most also recalibrate the remaining-time estimate in the background so the progress bar stays accurate; paused or at a pen change, the change is saved and applies when the pen moves again (at a pen change, to the layer about to start)
 - Physical pause button toggles: press to pause, press again to resume
 
 **Calibration & alignment**

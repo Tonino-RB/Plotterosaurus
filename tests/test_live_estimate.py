@@ -103,8 +103,8 @@ def test_one_recompute_per_request(plotting_job, recomputes):
 
 
 def test_no_recompute_when_the_job_is_not_plotting(plotting_job, recomputes):
-    """A pen-change pause refuses the whole call, so nothing is re-estimated."""
+    """At a pen-change pause the edit is only saved for the next stage —
+    nothing is moving, so nothing is re-estimated."""
     state.update_job(plotting_job, status="awaiting_pen_change")
-    with pytest.raises(RuntimeError):
-        plot_worker.set_live_plot_settings(speed_pendown=40)
+    plot_worker.set_live_plot_settings(speed_pendown=40)
     assert recomputes == []

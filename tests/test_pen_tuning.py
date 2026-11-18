@@ -221,3 +221,41 @@ def test_an_emptied_number_box_drops_rather_than_nulls_the_field():
     d = {"cornering": None, "pen_delay_down": None, "acceleration_penup": None}
     main._clamp_job_fields(d)
     assert d == {}
+
+
+@pytest.mark.parametrize("status", ["paused", "awaiting_pen_change"])
+def test_set_live_plot_settings_saves_while_paused(monkeypatch, status):
+    """Paused there is no driver to push to: the edit is only persisted. At a
+    pen change it also lands on the upcoming stage, or that stage's own pen
+    overrides would be seeded over it when it starts."""
+    job = state.add_job({
+        "svg_id": "s", "filename": "j.svg",
+        "layer_selections": [{"index": 0, "label": "a", "selected": True}],
+        "paper_width_mm": 210.0, "paper_height_mm": 297.0,
+        "speed_pendown": 25, "speed_penup": 75, "acceleration": 75,
+    })
+    stages = [{"layer_indices": [0], "status": "done"},
+              {"layer_indices": [1], "status": "pending", "speed_pendown": 10,
+               "cornering": 20}]
+    state.update_job(job["job_id"], status="plotting")
+    state.update_job(job["job_id"], status=status, stages=stages,
+                     current_stage_index=1)
+    state.set_active(job["job_id"])
+    monkeypatch.setattr(plot_worker, "_current_ad", None)
+    plot_worker._pending_live_settings = None
+    try:
+        plot_worker.set_live_plot_settings(speed_pendown=40, cornering=45)
+        assert plot_worker._pending_live_settings is None
+        rec = state.get_job(job["job_id"])
+        assert rec["speed_pendown"] == 40 and rec["cornering"] == 45
+        upcoming = rec["stages"][1]
+        if status == "awaiting_pen_change":
+            assert plot_worker._stage_overrides(upcoming) == {
+                "speed_pendown": 40, "cornering": 45}
+        else:
+            assert upcoming["speed_pendown"] == 10
+        assert "speed_pendown" not in rec["stages"][0]
+    finally:
+        plot_worker._pending_live_settings = None
+        state.set_active(None)
+        state.remove_job(job["job_id"])
