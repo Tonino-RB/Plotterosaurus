@@ -3907,6 +3907,14 @@ function layerModeHasEdits(job, ctx) {
 // pen dropdown's own handler and the checkbox-toggle rebuild below, which
 // must carry these (and pen_id) through exactly like it already does for the
 // older API-only speed_pendown/speed_penup/acceleration trio.
+// Each knob's allowed range, mirroring config._PEN_FIELD_RANGES (and
+// PenProfile's bounds in app/main.py).
+const PEN_FIELD_RANGES = {
+  speed_pendown: [1, 110], speed_penup: [1, 110], acceleration: [1, 100],
+  acceleration_penup: [1, 100], cornering: [1, 100], pen_pos_up: [0, 100],
+  pen_pos_down: [0, 100], pen_rate_lower: [1, 100], pen_rate_raise: [1, 100],
+  pen_delay_down: [-500, 500], pen_delay_up: [-500, 500],
+};
 const PEN_OVERRIDE_KEYS = ["speed_pendown", "speed_penup", "acceleration",
   "acceleration_penup", "cornering", "pen_pos_up", "pen_pos_down",
   "pen_rate_lower", "pen_rate_raise", "pen_delay_down", "pen_delay_up"];
@@ -7381,7 +7389,22 @@ function importPenFamilies(data) {
                      name: String(v.name || "").trim().slice(0, 60),
                      color: hex(v.color), favorite: !!v.favorite }));
     const { color: _c, variants: _v, ...rest } = raw;
-    families.push({ ...rest,
+    // Into range, as config._normalize_pen does on load: Save sends the whole
+    // library through PenProfile, and one out-of-range or fractional value
+    // from a hand-edited file would have it refuse every pen at once.
+    const settings = {};
+    for (const k of PEN_OVERRIDE_KEYS) {
+      const [lo, hi] = PEN_FIELD_RANGES[k];
+      settings[k] = Math.min(hi, Math.max(lo, Math.round(Number(raw[k]))));
+    }
+    const width = Number(raw.stroke_width_mm);
+    const ox = raw.origin_offset_x_mm == null ? NaN : Number(raw.origin_offset_x_mm);
+    const oy = raw.origin_offset_y_mm == null ? NaN : Number(raw.origin_offset_y_mm);
+    const offset = Number.isFinite(ox) && Number.isFinite(oy);
+    families.push({ ...rest, ...settings,
+                    stroke_width_mm: Number.isFinite(width) && width > 0 ? width : null,
+                    origin_offset_x_mm: offset ? ox : null,
+                    origin_offset_y_mm: offset ? oy : null,
                     id: (!legacy && String(raw.id || "")) || penDraftId("f"),
                     name: String(raw.name).trim().slice(0, 60),
                     variants: variants.length ? variants

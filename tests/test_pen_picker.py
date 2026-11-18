@@ -21,6 +21,7 @@ def _ctx():
     ctx = quickjs.Context()
     ctx.eval("\n".join([
         _extract_const(source, "PEN_OVERRIDE_KEYS"),
+        _extract_const(source, "PEN_FIELD_RANGES"),
         *(_extract_function(source, name) for name in (
             "penMatchingVariants", "penDraftId", "importPenFamilies")),
     ]))
@@ -84,3 +85,24 @@ def test_a_bad_colour_imports_as_no_colour():
     fam = {**PEN, "variants": [{"id": "v", "color": "red"}]}
     [got] = _call(ctx, "importPenFamilies", [fam])["families"]
     assert got["variants"][0]["color"] is None
+
+
+def test_imported_values_are_brought_into_range_not_left_to_fail_the_save():
+    """Save sends the whole library through PenProfile; one bad number from a
+    hand-edited file used to make it refuse every pen."""
+    wild = {**PEN, "name": "Wild", "speed_pendown": 500, "pen_pos_up": -3,
+            "pen_delay_down": 12.6, "stroke_width_mm": 0, "origin_offset_x_mm": "x",
+            "origin_offset_y_mm": 1.5}
+    fam = _call(_ctx(), "importPenFamilies", [wild])["families"][0]
+    assert (fam["speed_pendown"], fam["pen_pos_up"], fam["pen_delay_down"]) == (110, 0, 13)
+    assert fam["stroke_width_mm"] is None
+    assert fam["origin_offset_x_mm"] is None and fam["origin_offset_y_mm"] is None
+
+
+def test_the_ranges_match_the_server():
+    from app import config
+    source = (STATIC / "app.js").read_text()
+    ctx = quickjs.Context()
+    ctx.eval(_extract_const(source, "PEN_FIELD_RANGES"))
+    assert json.loads(ctx.eval("JSON.stringify(PEN_FIELD_RANGES)")) == {
+        k: list(v) for k, v in config._PEN_FIELD_RANGES.items()}
