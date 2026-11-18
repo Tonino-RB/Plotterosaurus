@@ -298,8 +298,8 @@ def test_concurrent_styled_builds_all_get_the_styled_file(tmp_path, monkeypatch)
     assert not list(tmp_path.glob(".*partial*"))
 
 
-def _job(mode="top_bottom", band=1.0):
-    return {"svg_id": "doc", "line_order": mode, "line_order_band_mm": band}
+def _job(mode="top_bottom", band=1.0, job_id="j1"):
+    return {"svg_id": "doc", "job_id": job_id, "line_order": mode, "line_order_band_mm": band}
 
 
 def test_off_leaves_the_placed_file_exactly_as_it_was(tmp_path):
@@ -327,9 +327,9 @@ def test_the_plot_reuses_what_the_plan_computed(tmp_path, monkeypatch):
 
 def test_a_changed_placement_is_sorted_again_and_replaces_the_old_file(tmp_path):
     plot_worker._apply_line_order(_place(tmp_path), _job(), "0")
-    first = list(tmp_path.glob("doc.order0.*.svg"))
+    first = list(tmp_path.glob("doc.j1.order0.*.svg"))
     plot_worker._apply_line_order(_place(tmp_path, transform_mirror_y=True), _job(), "0")
-    second = list(tmp_path.glob("doc.order0.*.svg"))
+    second = list(tmp_path.glob("doc.j1.order0.*.svg"))
     assert len(first) == len(second) == 1
     assert first != second
 
@@ -339,7 +339,7 @@ def test_a_cancel_kills_the_sort(tmp_path):
     cancel.set()
     with pytest.raises(RuntimeError):
         plot_worker._apply_line_order(_place(tmp_path), _job(), "0", cancel)
-    assert not list(tmp_path.glob("doc.order0.*.svg"))
+    assert not list(tmp_path.glob("doc.j1.order0.*.svg"))
 
 
 def test_a_sort_that_fails_raises(tmp_path):
@@ -376,3 +376,12 @@ def test_the_job_api_takes_validates_and_clamps_it(client, job_from_svg, tmp_pat
                         json={"line_order": "sideways"}).status_code == 422
     res = client.patch(f"/jobs/{job['job_id']}", json={"line_order": None})
     assert res.json()["line_order"] == "bottom_top", "an explicit null changes nothing"
+
+
+def test_two_jobs_from_one_drawing_keep_their_own_sort(tmp_path):
+    """A library drawing queued twice, placed two ways: each job's cached
+    order survives the other being worked out."""
+    plot_worker._apply_line_order(_place(tmp_path), _job(job_id="a"), "0")
+    plot_worker._apply_line_order(_place(tmp_path, transform_mirror_y=True), _job(job_id="b"), "0")
+    assert len(list(tmp_path.glob("doc.a.order0.*.svg"))) == 1
+    assert len(list(tmp_path.glob("doc.b.order0.*.svg"))) == 1

@@ -866,8 +866,8 @@ def _apply_line_order(placed: Path, job: dict, stage_id: str,
     The result is kept under a name carrying a hash of the placed file, so the plot
     reuses what the plan queue already worked out instead of spending another vpype
     read on it: the two render byte-identical files for the same job. Only the newest
-    is kept per stage, or every placement drag would leave one behind. They go with
-    the drawing, under the ``{svg_id}.*`` cleanup.
+    is kept per job and stage, or every placement drag would leave one behind. They
+    go with the drawing, under the ``{svg_id}.*`` cleanup.
 
     Shares _preview_proc with _run_preview, and watches cancel_event the same way,
     so a cancel during planning kills whichever of the two is running.
@@ -887,7 +887,10 @@ def _apply_line_order(placed: Path, job: dict, stage_id: str,
     band_mm = job.get("line_order_band_mm", 20.0)
     h = hashlib.sha1(placed.read_bytes())
     h.update(f"{mode}|{band_mm}|{crop}".encode())
-    prefix = f"{job['svg_id']}.order{stage_id}{'c' if crop else ''}."
+    # Per job, not per drawing: two jobs made from one library drawing are
+    # placed differently, and keeping only the newest file per drawing had
+    # each one evicting the other's sort.
+    prefix = f"{job['svg_id']}.{job.get('job_id', '')}.order{stage_id}{'c' if crop else ''}."
     ordered = placed.with_name(f"{prefix}{h.hexdigest()[:16]}.svg")
     if not ordered.exists():
         args = [sys.executable, "-m", "app.line_order",
