@@ -649,5 +649,6 @@
   "phone.live_note": "Si applica subito al lavoro sulla macchina.",
   "preview.zoom_in": "Ingrandisci",
   "preview.zoom_out": "Riduci",
-  "preview.zoom_fit": "Adatta alla finestra"
+  "preview.zoom_fit": "Adatta alla finestra",
+  "preview.delta_toggle": "Mostra ingombro di posizione"
 }

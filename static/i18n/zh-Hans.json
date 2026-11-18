@@ -649,5 +649,6 @@
   "phone.live_note": "立即应用于设备上正在绘制的作业。",
   "preview.zoom_in": "放大",
   "preview.zoom_out": "缩小",
-  "preview.zoom_fit": "适应窗口"
+  "preview.zoom_fit": "适应窗口",
+  "preview.delta_toggle": "显示位置轮廓"
 }

@@ -649,5 +649,6 @@
   "phone.live_note": "Wordt direct toegepast op de taak in de machine.",
   "preview.zoom_in": "Inzoomen",
   "preview.zoom_out": "Uitzoomen",
-  "preview.zoom_fit": "Passend maken"
+  "preview.zoom_fit": "Passend maken",
+  "preview.delta_toggle": "Positie-omtrek tonen"
 }

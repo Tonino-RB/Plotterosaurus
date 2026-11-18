@@ -649,5 +649,6 @@
   "phone.live_note": "S’applique immédiatement au travail en cours sur la machine.",
   "preview.zoom_in": "Zoom avant",
   "preview.zoom_out": "Zoom arrière",
-  "preview.zoom_fit": "Ajuster à la fenêtre"
+  "preview.zoom_fit": "Ajuster à la fenêtre",
+  "preview.delta_toggle": "Afficher l’empreinte de position"
 }

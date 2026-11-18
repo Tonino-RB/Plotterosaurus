@@ -649,5 +649,6 @@
   "phone.live_note": "Aplica-se imediatamente ao trabalho na máquina.",
   "preview.zoom_in": "Ampliar",
   "preview.zoom_out": "Reduzir",
-  "preview.zoom_fit": "Ajustar à janela"
+  "preview.zoom_fit": "Ajustar à janela",
+  "preview.delta_toggle": "Mostrar contorno de posição"
 }

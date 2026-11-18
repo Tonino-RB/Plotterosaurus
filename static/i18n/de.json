@@ -649,5 +649,6 @@
   "phone.live_note": "Gilt sofort für den Auftrag in der Maschine.",
   "preview.zoom_in": "Vergrößern",
   "preview.zoom_out": "Verkleinern",
-  "preview.zoom_fit": "An Fenster anpassen"
+  "preview.zoom_fit": "An Fenster anpassen",
+  "preview.delta_toggle": "Positions-Umriss anzeigen"
 }

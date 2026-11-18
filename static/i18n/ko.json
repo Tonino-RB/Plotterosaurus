@@ -649,5 +649,6 @@
   "phone.live_note": "장므에 올라간 작업에 즉시 적용됩니다.",
   "preview.zoom_in": "확대",
   "preview.zoom_out": "축소",
-  "preview.zoom_fit": "창에 맞추기"
+  "preview.zoom_fit": "창에 맞추기",
+  "preview.delta_toggle": "위치 윤곽 표시"
 }

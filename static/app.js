@@ -680,6 +680,7 @@ const cardEls = new Map();                 // job_id → card DOM element
 
 // Safe here: serverState and cardEls both exist (see renderLayout above).
 renderLayout(currentLayout());
+syncDeltaOverlayToggle();
 const cardCtx = new Map();                 // job_id → per-card state (svg metadata, manual-fit flag, render timer)
 let sharedElapsedTimer = null;             // single interval for the sticky-bar progress
 
@@ -3706,7 +3707,34 @@ function setPreviewZoom(card, job, z) {
   updatePreviewTransform(card, job);
 }
 
+// The red delta dot + footprint square can be switched off. A per-browser
+// view preference, like theme and layout: it hides the overlay, nothing else.
+function deltaOverlayShown() {
+  try { return localStorage.getItem("deltaOverlay") !== "off"; }
+  catch (e) { return true; }
+}
+
+function syncDeltaOverlayToggle() {
+  const on = deltaOverlayShown();
+  document.body.classList.toggle("hide-delta-overlay", !on);
+  for (const btn of document.querySelectorAll(".preview-delta-toggle")) {
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+
 function enablePreviewZoom(card) {
+  const deltaBtn = card.querySelector(".preview-delta-toggle");
+  if (deltaBtn) {
+    deltaBtn.addEventListener("click", () => {
+      try {
+        if (deltaOverlayShown()) localStorage.setItem("deltaOverlay", "off");
+        else localStorage.removeItem("deltaOverlay");
+      } catch (e) { /* storage blocked: the toggle can't stick */ }
+      syncDeltaOverlayToggle();
+    });
+    // The card may not be in the document yet, so set its own button here.
+    deltaBtn.setAttribute("aria-pressed", deltaOverlayShown() ? "true" : "false");
+  }
   const el = card.querySelector(".svg-preview");
   if (!el) return;
   const jobOf = () => serverState.queue.find((x) => x.job_id === card.dataset.id);

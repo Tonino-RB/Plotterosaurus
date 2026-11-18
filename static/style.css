@@ -616,6 +616,11 @@ h2 { font-size: 1rem; margin: 0 0 0.5rem 0; color: var(--text-soft); }
   z-index: 9;
 }
 .delta-square[hidden] { display: none; }
+/* Hidden on request (the ▢ button by the zoom controls), remembered per browser. */
+body.hide-delta-overlay .delta-dot,
+body.hide-delta-overlay .delta-square { display: none; }
+.preview-delta-toggle { color: #e5342b; }
+.preview-delta-toggle[aria-pressed="false"] { color: var(--text-faint); }
 
 .plot-info {
   margin-top: 0.75rem;

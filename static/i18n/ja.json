@@ -649,5 +649,6 @@
   "phone.live_note": "マシン上のジョブに即時適用されます。",
   "preview.zoom_in": "拡大",
   "preview.zoom_out": "縮小",
-  "preview.zoom_fit": "ウィンドウに合わせる"
+  "preview.zoom_fit": "ウィンドウに合わせる",
+  "preview.delta_toggle": "位置の枠を表示"
 }

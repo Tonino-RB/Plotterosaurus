@@ -649,5 +649,6 @@
   "phone.live_note": "Applies right away to the job on the machine.",
   "preview.zoom_in": "Zoom in",
   "preview.zoom_out": "Zoom out",
-  "preview.zoom_fit": "Fit to window"
+  "preview.zoom_fit": "Fit to window",
+  "preview.delta_toggle": "Show position footprint"
 }

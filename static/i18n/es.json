@@ -649,5 +649,6 @@
   "phone.live_note": "Se aplica de inmediato al trabajo en la máquina.",
   "preview.zoom_in": "Acercar",
   "preview.zoom_out": "Alejar",
-  "preview.zoom_fit": "Ajustar a la ventana"
+  "preview.zoom_fit": "Ajustar a la ventana",
+  "preview.delta_toggle": "Mostrar huella de posición"
 }
