@@ -6,10 +6,9 @@ card's figure and the sticky progress bar both read from the job, so neither
 self-corrects — something has to recompute.
 
 `set_live_plot_settings` does, via `_schedule_live_estimate_recompute`. These
-tests pin *which* knobs trigger it, because the answer is not "all of them":
-`preview_runner.py` takes speeds, accelerations and pen rates as inputs but has
-no pen-height input at all, so a pen-height change cannot move the number and
-firing a recompute for it would burn a preview subprocess for nothing.
+tests pin that every knob triggers it. Pen height included: the driver times
+each lift and lower from the distance between the two heights, and leaving
+them out of the simulation once overstated a 45,000-lift drawing by 30%.
 
 The existing coverage in test_pen_tuning.py stubs the scheduler out to isolate
 what it is testing, which left the trigger itself unasserted — hence this file.
@@ -50,9 +49,11 @@ def recomputes(monkeypatch):
     return seen
 
 
-# Every knob preview_runner.py actually consumes, so every knob that can move
-# the estimate. Mirrors the tuple in set_live_plot_settings.
+# Every knob preview_runner.py consumes, so every knob that can move the
+# estimate. Mirrors the tuple in set_live_plot_settings.
 TIMING_KNOBS = [
+    ("pen_pos_up", 70),
+    ("pen_pos_down", 35),
     ("speed_pendown", 40),
     ("speed_penup", 90),
     ("acceleration", 50),
@@ -70,22 +71,6 @@ def test_a_timing_knob_retriggers_the_estimate(plotting_job, recomputes, knob, v
     plot_worker.set_live_plot_settings(**{knob: value})
     assert recomputes == [plotting_job], f"{knob} did not retrigger the estimate"
     assert state.get_job(plotting_job)[knob] == value
-
-
-@pytest.mark.parametrize("knob,value", [("pen_pos_up", 70), ("pen_pos_down", 35)])
-def test_pen_height_alone_does_not_retrigger(plotting_job, recomputes, knob, value):
-    """Pen height is not an input to the preview, so it cannot move the number."""
-    plot_worker.set_live_plot_settings(**{knob: value})
-    assert recomputes == []
-    # Still applied to the job and queued for the driver — just not re-estimated.
-    assert state.get_job(plotting_job)[knob] == value
-    assert plot_worker._pending_live_settings == {knob: value}
-
-
-def test_pen_height_sent_with_a_speed_still_retriggers(plotting_job, recomputes):
-    """The trigger is per-request, not per-knob: one timing knob is enough."""
-    plot_worker.set_live_plot_settings(pen_pos_up=70, speed_pendown=40)
-    assert recomputes == [plotting_job]
 
 
 def test_a_no_op_call_retriggers_nothing(plotting_job, recomputes):
@@ -121,10 +106,3 @@ def test_a_pace_edited_while_paused_is_re_estimated_when_the_pen_moves_again(
     assert recomputes == [plotting_job]
     plot_worker._reestimate_if_edited_while_paused(plotting_job)
     assert recomputes == [plotting_job]
-
-
-def test_a_paused_pen_height_edit_does_not_ask_for_a_re_estimate(plotting_job, recomputes):
-    state.update_job(plotting_job, status="paused")
-    plot_worker.set_live_plot_settings(pen_pos_up=70)
-    plot_worker._reestimate_if_edited_while_paused(plotting_job)
-    assert recomputes == []

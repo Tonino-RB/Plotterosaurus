@@ -427,6 +427,9 @@ def _make_record(data: dict) -> dict:
         "distance_pendown_m": None,
         "distance_total_m": None,
         "pen_lifts": None,
+        # Each stage's own time, in stage order (see
+        # plot_worker._sum_stage_estimates).
+        "stage_estimates": None,
         "resume_path": None,
         "error": None,
         # A translation key and its arguments for the sentence in "error".

@@ -232,7 +232,7 @@ def _uploads() -> Path:
 # Preview cache ------------------------------------------------------------
 
 def _stage_preview_cache_key(svg_path: Path, stage: dict, job: dict,
-                             include_orphans: bool) -> str:
+                             include_orphans: bool, controls: dict | None = None) -> str:
     """Cache key for one stage's own preview (see compute_preview).
 
     Scoped to just this stage — its own layer_indices and its own resolved
@@ -244,7 +244,13 @@ def _stage_preview_cache_key(svg_path: Path, stage: dict, job: dict,
     stage position (only the first stage carries drawable content that
     belongs to no layer — see _build_stages / svg_utils.filter_to_layers),
     so a reorder that changes which stage is first invalidates correctly.
+
+    ``controls`` is the stage's resolved job-control values when the caller
+    has already worked them out (see _stage_controls); otherwise the stage's
+    own overrides over the job's values.
     """
+    if controls is None:
+        controls = {k: stage.get(k, job.get(k)) for k in _JOB_CONTROL_KEYS}
     h = hashlib.sha1()
     try:
         h.update(svg_path.read_bytes())
@@ -277,7 +283,7 @@ def _stage_preview_cache_key(svg_path: Path, stage: dict, job: dict,
         # previous machine.
         "bed": list(machine_bounds_mm()),
         "rot": config.MACHINE_AUTO_ROTATE,
-        "controls": {k: stage.get(k, job.get(k)) for k in _JOB_CONTROL_KEYS},
+        "controls": {k: controls.get(k) for k in _JOB_CONTROL_KEYS},
     }
     h.update(json.dumps(payload, sort_keys=True).encode())
     return h.hexdigest()
@@ -793,6 +799,12 @@ def _run_preview(preview_svg_path: Path, job: dict,
         "pen_rate_raise": job.get("pen_rate_raise", config.PEN_RATE_RAISE_DEFAULT),
         "pen_delay_down": job.get("pen_delay_down", config.PEN_DELAY_DOWN_DEFAULT),
         "pen_delay_up": job.get("pen_delay_up", config.PEN_DELAY_UP_DEFAULT),
+        # The servo's travel time is computed from the distance between the two
+        # heights, and it is spent on every lift and every lower. Left at the
+        # driver's 60/30 while a pen ran at 45/34, it overstated a 45,000-lift
+        # drawing by 30% — two hours on a six-hour plot.
+        "pen_pos_up": job.get("pen_pos_up", config.PEN_POS_UP_DEFAULT),
+        "pen_pos_down": job.get("pen_pos_down", config.PEN_POS_DOWN_DEFAULT),
         "travel_params": [x_attr, y_attr],
         "travel_in": [bed_x_in, bed_y_in],
     }
@@ -923,12 +935,49 @@ _ESTIMATE_TOTAL_KEYS = ("estimated_total_seconds", "distance_pendown_m",
                        "distance_total_m", "pen_lifts")
 
 
+def _stage_controls(job: dict, stages: list[dict], first_entered: bool = False) -> list[dict]:
+    """The job-control values each stage will actually run at, in order.
+
+    Mirrors _run_staged_loop_impl's seeding: a stage entered fresh writes its
+    own overrides onto the job record, and nothing takes them off again — so a
+    later stage that doesn't override a key runs at whatever an earlier stage
+    left there, not at the job's original value. Estimating each stage against
+    the untouched job measured a different plot than the one that ran.
+
+    ``first_entered`` is for a run already under way: the first stage given is
+    the one on the machine, whose overrides were seeded when it started and
+    may since have been edited live — the job's values are what it runs at.
+    """
+    current = {k: job[k] for k in _JOB_CONTROL_KEYS if k in job}
+    out = []
+    for n, stage in enumerate(stages):
+        if not (first_entered and n == 0):
+            current = {**current, **_stage_overrides(stage)}
+        out.append(current)
+    return out
+
+
+def _sum_stage_estimates(stages: list[dict], estimates: list[dict]) -> dict:
+    """The job's estimate from its stages' own: the totals, plus each stage's
+    time — which is what the layer panel, the progress bar's layer marks and a
+    mid-run re-estimate need, and which no share of the total can stand in for
+    (a stippled layer is mostly pen lifts, not distance)."""
+    totals = {k: sum(e.get(k) or 0 for e in estimates) for k in _ESTIMATE_TOTAL_KEYS}
+    totals["stage_estimates"] = [
+        {"layer_indices": list(s["layer_indices"]),
+         "seconds": e.get("estimated_total_seconds") or 0.0}
+        for s, e in zip(stages, estimates)]
+    return totals
+
+
 def _compute_stage_preview(job: dict, svg_path: Path, stage: dict, include_orphans: bool,
+                           controls: dict,
                            cancel_event: threading.Event | None = None) -> dict | None:
     """One stage's own preview: filter+transform just its layers, run the
-    preview subprocess at its own resolved job-control values, and cache the
-    result under _stage_preview_cache_key. See compute_preview."""
-    cache_key = _stage_preview_cache_key(svg_path, stage, job, include_orphans)
+    preview subprocess at its resolved job-control values (``controls``, see
+    _stage_controls), and cache the result under _stage_preview_cache_key.
+    See compute_preview."""
+    cache_key = _stage_preview_cache_key(svg_path, stage, job, include_orphans, controls)
     cached = _preview_cache_get(cache_key)
     if cached is not None:
         return cached
@@ -964,10 +1013,9 @@ def _compute_stage_preview(job: dict, svg_path: Path, stage: dict, include_orpha
                       job.get("job_id"), stage_id)
         return None
 
-    # This stage's own resolved job-control values — its overrides (see
-    # _stage_overrides) laid over the job's own, exactly what _run_stage uses
-    # for this stage at plot time (see _run_staged_loop_impl's seeding).
-    effective = {**job, **{k: stage[k] for k in _JOB_CONTROL_KEYS if k in stage}}
+    # Exactly what _run_stage reads off the job record for this stage at plot
+    # time (see _stage_controls).
+    effective = {**job, **controls}
     estimate = _run_preview(preview_svg, effective, cancel_event=cancel_event)
     if estimate:
         _preview_cache_put(cache_key, estimate)
@@ -979,19 +1027,19 @@ def _cached_preview(job: dict, svg_path: Path, stages: list[dict]) -> dict | Non
     yet. A pure cache-hit check — never renders or runs the preview
     subprocess — used by _run_job's fast path to tell whether the plan queue
     already finished planning this job."""
-    totals = {k: 0 for k in _ESTIMATE_TOTAL_KEYS}
-    for idx, stage in enumerate(stages):
+    estimates = []
+    for idx, (stage, controls) in enumerate(zip(stages, _stage_controls(job, stages))):
         cached = _preview_cache_get(
-            _stage_preview_cache_key(svg_path, stage, job, include_orphans=(idx == 0)))
+            _stage_preview_cache_key(svg_path, stage, job, idx == 0, controls))
         if cached is None:
             return None
-        for k in totals:
-            totals[k] += cached.get(k) or 0
-    return totals
+        estimates.append(cached)
+    return _sum_stage_estimates(stages, estimates)
 
 
 def compute_preview(job: dict, svg_path: Path,
-                    cancel_event: threading.Event | None = None) -> dict | None:
+                    cancel_event: threading.Event | None = None,
+                    from_stage: int | None = None) -> dict | None:
     """Sum one preview pass per plot stage (see _build_stages) into a single
     estimate for ``job``. Returns None on failure/cancel.
 
@@ -1009,21 +1057,32 @@ def compute_preview(job: dict, svg_path: Path,
     like a real pause-between-layers run does (_run_staged_loop_impl): no
     "N round trips" bias to document here, unlike the single-document
     estimate this used to be.
+
+    ``from_stage`` re-estimates a run already under way: the run's own stages
+    from that index on, the first of them at the job's current (possibly
+    live-edited) values — see _stage_controls. The totals then cover only
+    those stages.
     """
-    stages = _build_stages(job, svg_path)
+    if from_stage is None:
+        stages = _build_stages(job, svg_path)
+        controls = _stage_controls(job, stages)
+        first = 0
+    else:
+        stages = (job.get("stages") or [])[from_stage:]
+        controls = _stage_controls(job, stages, first_entered=True)
+        first = from_stage
     if not stages:
         return None
-    totals = {k: 0 for k in _ESTIMATE_TOTAL_KEYS}
-    for idx, stage in enumerate(stages):
+    estimates = []
+    for n, (stage, ctl) in enumerate(zip(stages, controls)):
         if cancel_event is not None and cancel_event.is_set():
             return None
-        estimate = _compute_stage_preview(job, svg_path, stage, include_orphans=(idx == 0),
+        estimate = _compute_stage_preview(job, svg_path, stage, (first + n) == 0, ctl,
                                           cancel_event=cancel_event)
         if estimate is None:
             return None
-        for k in totals:
-            totals[k] += estimate.get(k) or 0
-    return totals
+        estimates.append(estimate)
+    return _sum_stage_estimates(stages, estimates)
 
 
 def _manual_pen_heights() -> tuple[int, int]:
@@ -2050,11 +2109,9 @@ def set_live_plot_settings(speed_pendown: int | None = None, speed_penup: int | 
         _schedule_live_estimate_recompute(job["job_id"])
 
 
-# The knobs that move the time estimate (pen height does not: preview_runner
-# never sees it).
-_ESTIMATE_KEYS = ("speed_pendown", "speed_penup", "acceleration", "acceleration_penup",
-                  "cornering", "pen_rate_lower", "pen_rate_raise", "pen_delay_down",
-                  "pen_delay_up")
+# The knobs that move the time estimate: every one of them. Pen height too —
+# the driver times each lift and lower from the distance between the heights.
+_ESTIMATE_KEYS = _JOB_CONTROL_KEYS
 # Jobs whose pace was edited while paused, re-estimated as their next stage (or
 # the resumed one) starts — see _reestimate_if_edited_while_paused.
 _reestimate_on_resume: set[str] = set()
@@ -2085,9 +2142,8 @@ def _persist_paused_edit(job: dict, updates: dict) -> None:
 
 
 def _schedule_live_estimate_recompute(job_id: str) -> None:
-    """Kick off a background re-estimate after a live speed/acceleration
-    change. Pen height alone never reaches here — preview_runner.py doesn't
-    take pen height as input, so it can't move the estimate."""
+    """Kick off a background re-estimate after a live change to any knob that
+    moves the estimate (_ESTIMATE_KEYS)."""
     global _live_estimate_token
     with _live_estimate_lock:
         _live_estimate_token += 1
@@ -2118,30 +2174,58 @@ def _bank_run_time(job_id: str) -> None:
                      plotting_started_at=None)
 
 
+# Bumped whenever the estimate starts measuring something it didn't before, so
+# a figure saved on a ready job by an older version is re-planned at startup
+# (plan_queue.bootstrap_from_state) instead of surviving the upgrade. 2: pen
+# heights and the stage-to-stage seeding reach the simulation.
+ESTIMATE_VERSION = 2
+
+
 def _estimate_fields(estimate: dict) -> dict:
     """The estimate columns to write onto a job.
 
-    ``progress_total_seconds`` starts as a copy of the estimate and is the
-    only one _recompute_live_estimate rewrites, so ``estimated_total_seconds``
-    stays a plain "how long this job takes" figure for the card to display
-    instead of turning into an elapsed-plus-remaining hybrid that means
-    something different depending on when you read it.
+    ``progress_total_seconds`` starts as a copy of the estimate. It is the
+    progress bar's denominator, and is re-based as the run goes on (at each
+    stage, and by _recompute_live_estimate) to time already spent plus the
+    time still to come, while ``estimated_total_seconds`` stays a plain "how
+    long this job takes" figure for the card.
     """
-    return {**estimate, "progress_total_seconds": estimate["estimated_total_seconds"]}
+    return {**estimate, "progress_total_seconds": estimate["estimated_total_seconds"],
+            "estimate_version": ESTIMATE_VERSION}
+
+
+def _progress_total_at_stage(job: dict, index: int) -> float | None:
+    """Time already spent plotting plus the estimate of every stage from
+    ``index`` on — the progress bar's denominator as a stage starts fresh.
+
+    Re-based at each stage, so the stages behind take what they really took
+    and the bar stops carrying their error forward. None when the job's stage
+    estimates don't line up with its stages (a run started before they were
+    recorded), and the denominator is then left as it was.
+    """
+    per_stage = job.get("stage_estimates") or []
+    if len(per_stage) != len(job.get("stages") or []):
+        return None
+    return (job.get("run_elapsed_seconds") or 0.0) + sum(
+        e["seconds"] for e in per_stage[index:])
 
 
 def _recompute_live_estimate(job_id: str, token: int) -> None:
-    """Re-run the full-document preview under the job's now-current speed/
-    acceleration, so the card's estimate and the sticky progress bar (see
-    startSharedElapsed in app.js) both reflect the new pace — without
-    disturbing the elapsed clock.
+    """Re-estimate a running job after one of its knobs changed, so the card's
+    estimate and the sticky progress bar (see startSharedElapsed in app.js)
+    both reflect the new pace — without disturbing the elapsed clock.
 
-    The fresh figure lands in estimated_total_seconds as-is. The progress
-    bar's denominator can't just take it, though: the recompute re-estimates
-    the whole document, which would throw away however much has already been
-    plotted at the old pace. So the fraction of the OLD denominator already
-    elapsed is treated as the fraction of the job behind us, and only the
-    remaining fraction is rescaled to the new total.
+    Measured on the run's own stages, not rebuilt from the layers: a layer's
+    pen override would otherwise win over the very edit being measured, and
+    the run is what is on the machine. The stage being drawn is re-simulated
+    at the job's current values; the ones after it at what they will run at
+    once each seeds its own overrides (_stage_controls). Stages already drawn
+    keep the time they took.
+
+    How much of the current stage is left is read off the progress bar as it
+    stood: its remaining time, less what the later stages were expected to
+    take, over what this one was expected to take. That share of the stage
+    is what the new pace applies to.
 
     Coalesced via _live_estimate_token: a superseded request (an even newer
     live-setting change landed) drops its result rather than clobbering one
@@ -2157,7 +2241,11 @@ def _recompute_live_estimate(job_id: str, token: int) -> None:
         return
     old_total = job.get("progress_total_seconds") or job.get("estimated_total_seconds")
     started_at = job.get("plotting_started_at")
-    if not old_total or not started_at:
+    stages = job.get("stages") or []
+    old_per_stage = job.get("stage_estimates") or []
+    i = job.get("current_stage_index", 0)
+    if not old_total or not started_at or i >= len(stages) \
+            or len(old_per_stage) != len(stages):
         return
     elapsed_at_trigger = run_elapsed_seconds(job)
 
@@ -2168,7 +2256,7 @@ def _recompute_live_estimate(job_id: str, token: int) -> None:
     svg_path = _effective_svg_path(job)
     try:
         with workload.heavy("live-estimate"):
-            estimate = compute_preview(job, svg_path)
+            estimate = compute_preview(job, svg_path, from_stage=i)
     except DrawingTooComplex:
         # Only ever refines a number on screen. A plot is physically running,
         # so the estimate simply stays as it was.
@@ -2185,10 +2273,19 @@ def _recompute_live_estimate(job_id: str, token: int) -> None:
     if job is None or job.get("status") != "plotting" or job.get("plotting_started_at") != started_at:
         return  # job finished, paused, or moved on while we were computing
 
-    progress_frac = min(1.0, max(0.0, elapsed_at_trigger) / old_total)
-    remaining = max(0.0, (1 - progress_frac) * estimate["estimated_total_seconds"])
-    state.update_job(job_id, **estimate,
-                     progress_total_seconds=run_elapsed_seconds(job) + remaining)
+    new_per_stage = estimate["stage_estimates"]
+    later_old = sum(e["seconds"] for e in old_per_stage[i + 1:])
+    current_old = old_per_stage[i]["seconds"]
+    left_before = max(0.0, old_total - elapsed_at_trigger) - later_old
+    share_left = min(1.0, max(0.0, left_before / current_old)) if current_old > 0 else 0.0
+    remaining = share_left * new_per_stage[0]["seconds"] + sum(
+        e["seconds"] for e in new_per_stage[1:])
+    per_stage = old_per_stage[:i] + new_per_stage
+    # Distance and pen lifts don't depend on any knob, so they stay as planned.
+    state.update_job(job_id,
+                     estimated_total_seconds=sum(e["seconds"] for e in per_stage),
+                     stage_estimates=per_stage,
+                     progress_total_seconds=elapsed_at_trigger + remaining)
 
 
 def trigger_calibration() -> None:
@@ -2898,7 +2995,8 @@ def _run_job(job_id: str) -> None:
                          progress_total_seconds=None,
                          distance_pendown_m=None,
                          distance_total_m=None,
-                         pen_lifts=None)
+                         pen_lifts=None,
+                         stage_estimates=None)
 
         # Already known to be unmeasurable: refuse without spending another
         # minute and another gigabyte rediscovering it. plan_status is reset to
@@ -3146,10 +3244,19 @@ def _run_staged_loop_impl(job_id: str, svg_path: Path, first_mode: str) -> None:
         # /queue/live-settings during this stage sticks until then.
         new_stages = [dict(s) for s in job["stages"]]
         new_stages[i] = dict(new_stages[i], status="current")
+        # A stage entered fresh re-bases the progress bar on the time the
+        # stages behind really took (see _progress_total_at_stage). Not on a
+        # resume: the stage is part-drawn, and the bar already accounts for it.
+        rebase = {}
+        if mode != "res_plot":
+            total = _progress_total_at_stage(job, i)
+            if total is not None:
+                rebase["progress_total_seconds"] = total
         job = state.update_job(job_id,
                                stages=new_stages,
                                status="plotting",
                                plotting_started_at=time.time(),
+                               **rebase,
                                **stage_overrides)
         if job is None:
             return  # job was deleted out from under this run

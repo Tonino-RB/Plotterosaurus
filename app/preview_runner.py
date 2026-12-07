@@ -48,7 +48,11 @@ def main() -> int:
     #  - cornering / accel_rate_pu: ad.params values _run_stage sets from the
     #    job's corner-speed and pen-up-acceleration knobs; they change junction
     #    and pen-up travel speed, so the estimate must use them too.
-    #  - pen_rate_* / pen_delay_*: shift how long each pen lift/lower takes.
+    #  - pen_rate_* / pen_delay_* / pen_pos_*: how long each pen lift/lower
+    #    takes. The driver times the servo's sweep from the distance between
+    #    the two heights, so the heights matter as much as the rates.
+    ad.options.pen_pos_up = options["pen_pos_up"]
+    ad.options.pen_pos_down = options["pen_pos_down"]
     ad.params.cornering = options["cornering"]
     ad.params.accel_rate_pu = options["accel_rate_pu"]
     ad.options.pen_rate_lower = options["pen_rate_lower"]

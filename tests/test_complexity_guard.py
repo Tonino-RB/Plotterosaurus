@@ -118,7 +118,8 @@ def test_bootstrap_skips_a_plan_that_already_failed(monkeypatch):
         {"job_id": "broke", "status": "ready", "plan_status": "failed"},
         {"job_id": "fine", "status": "ready", "plan_status": "pending"},
         {"job_id": "done", "status": "ready", "plan_status": "ready",
-         "estimated_total_seconds": 42.0},
+         "estimated_total_seconds": 42.0,
+         "estimate_version": plan_queue.plot_worker.ESTIMATE_VERSION},
     ]
     monkeypatch.setattr(plan_queue.state, "snapshot", lambda: {"queue": jobs})
     enqueued = []

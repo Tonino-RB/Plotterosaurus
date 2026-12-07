@@ -81,6 +81,16 @@ def test_the_simulation_still_mirrors_the_plots_own_settings(captured_options):
     assert len(options["travel_params"]) == 2
 
 
+def test_the_simulation_gets_the_pen_heights(captured_options):
+    """The servo's travel time is worked out from the distance between the two
+    heights, on every lift and every lower. Left at the driver's 60/30 while
+    the pen ran at 45/34, a 45,000-lift drawing came out 30% long."""
+    plot_worker._run_preview(plot_worker.Path("x.svg"),
+                             {**_job(210.0, 297.0), "pen_pos_up": 45, "pen_pos_down": 34})
+    options = captured_options["options"]
+    assert (options["pen_pos_up"], options["pen_pos_down"]) == (45, 34)
+
+
 # Atomic writes -------------------------------------------------------------
 
 def test_the_optimized_file_is_never_visible_half_written(tmp_path):

@@ -225,6 +225,7 @@ def _invalidate_estimate(job_id: str, **extra_fields) -> None:
             distance_pendown_m=None,
             distance_total_m=None,
             pen_lifts=None,
+            stage_estimates=None,
             plan_status=None,
             plan_error=None,
             **extra_fields,

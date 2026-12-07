@@ -95,6 +95,13 @@ def bootstrap_from_state() -> None:
         if job["status"] not in _PLANNABLE:
             continue
         if job.get("plan_status") == "ready" and job.get("estimated_total_seconds"):
+            if job.get("estimate_version") == plot_worker.ESTIMATE_VERSION:
+                continue
+            # Measured by an older version that left something out: the
+            # figure is wrong, not just cold. Drop it rather than show it
+            # while the new one is worked out.
+            _clear_estimate(job["job_id"])
+            enqueue(job)
             continue
         # Never automatically retry a job whose plan already failed. A preview
         # heavy enough to be killed is heavy enough to have taken the board
@@ -137,6 +144,35 @@ def cancel(job_id: str) -> None:
         _pending = kept
         if _inflight is not None and _inflight.job_id == job_id:
             _inflight.cancel_event.set()
+
+
+def replan_all() -> None:
+    """Throw away every ready job's estimate and work it out again.
+
+    For a change outside any one job that the estimate depends on — the
+    machine, its bed, auto-rotate, the plotter model (all part of
+    plot_worker._stage_preview_cache_key). The plot itself would notice the
+    cache miss and re-plan, but only on Plot; until then every card would go
+    on showing a time measured for the previous machine.
+    """
+    for job in state.snapshot()["queue"]:
+        if job["status"] not in _PLANNABLE:
+            continue
+        # A drawing too heavy to measure is no lighter on another machine, and
+        # a plan that failed has no estimate to correct — same rule as
+        # bootstrap_from_state; editing the job still re-plans it.
+        if job.get("plan_status") in ("too_complex", "failed"):
+            continue
+        cancel(job["job_id"])
+        _clear_estimate(job["job_id"])
+        enqueue(job)
+
+
+def _clear_estimate(job_id: str) -> None:
+    state.update_job_silent(job_id, estimated_total_seconds=None,
+                            progress_total_seconds=None, distance_pendown_m=None,
+                            distance_total_m=None, pen_lifts=None,
+                            stage_estimates=None, plan_status=None, plan_error=None)
 
 
 def cancel_for_svg(svg_id: str) -> None:

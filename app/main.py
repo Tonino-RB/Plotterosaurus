@@ -1713,6 +1713,7 @@ def update_job(job_id: str, req: JobUpdate):
         "distance_pendown_m": None,
         "distance_total_m": None,
         "pen_lifts": None,
+        "stage_estimates": None,
         "plan_status": None,
         "plan_error": None,
         "run_elapsed_seconds": 0.0,
@@ -2361,6 +2362,7 @@ def requeue_job(job_id: str):
                      distance_pendown_m=None,
                      distance_total_m=None,
                      pen_lifts=None,
+                     stage_estimates=None,
                      jog_hint_dx_mm=None, jog_hint_dy_mm=None)
     fresh = state.get_job(job_id)
     optimize_queue.enqueue_for_job(fresh)
@@ -3016,10 +3018,21 @@ def patch_settings(req: SettingsUpdate):
     if "saved_pen_colors" in updates:
         updates["saved_pen_colors"] = _clean_saved_pen_colors(updates["saved_pen_colors"])
     _apply_pen_pos_bounds(updates)
+    before = _estimate_inputs()
     config.update(**updates)
+    if _estimate_inputs() != before:
+        plan_queue.replan_all()
     if any(k.startswith("camera_") for k in updates):
         camera.apply_camera_settings()
     return _settings_payload()
+
+
+def _estimate_inputs() -> tuple:
+    """The settings a time estimate is measured against — the machine-wide
+    part of plot_worker._stage_preview_cache_key. A change to any of them
+    makes every ready job's estimate describe another machine."""
+    return (config.PLOTTER_MODEL, plot_worker.machine_bounds_mm(),
+            config.MACHINE_AUTO_ROTATE)
 
 
 # System -----------------------------------------------------------------
