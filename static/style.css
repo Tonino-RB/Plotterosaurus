@@ -205,6 +205,7 @@ body > header { flex-wrap: wrap; gap: 0.5rem 1rem; }
   align-items: center;
   justify-content: center;
   z-index: 100;
+  overscroll-behavior: contain;
 }
 .modal[hidden] { display: none; }
 .modal-card {
@@ -214,6 +215,8 @@ body > header { flex-wrap: wrap; gap: 0.5rem 1rem; }
   min-width: 420px;
   max-width: 90vw;
 }
+/* A short landscape screen can be shorter than a plain dialog. */
+.modal-card:not(.scrollable) { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; }
 .modal-card h2 { margin-top: 0; margin-bottom: 1rem; font-size: 1.1rem; color: var(--text); text-transform: none; letter-spacing: 0; }
 .modal-card .actions { margin-top: 1rem; justify-content: flex-end; }
 /* Scrollable variant: cap height to ~90vh so the modal can't outgrow the
@@ -222,6 +225,7 @@ body > header { flex-wrap: wrap; gap: 0.5rem 1rem; }
   display: flex;
   flex-direction: column;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow: hidden;
 }
 .modal-card.scrollable > .modal-body {
@@ -625,7 +629,7 @@ body.hide-delta-overlay .delta-square { display: none; }
 .plot-info {
   margin-top: 0.75rem;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   gap: 0.25rem 1rem;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -671,9 +675,9 @@ body.hide-delta-overlay .delta-square { display: none; }
 }
 
 .layers { list-style: none; padding: 0; margin: 0 0 1rem 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
-.layers li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border-soft); }
+.layers li { display: flex; flex-wrap: wrap; row-gap: 0.25rem; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border-soft); }
 .layers li:last-child { border-bottom: none; }
-.layer-label { flex: 1; min-width: 0; cursor: text; }
+.layer-label { flex: 1 1 5rem; min-width: 0; cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-label-edit { flex: 1; min-width: 0; font: inherit; padding: 0.1rem 0.3rem;
   border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); }
 .layer-mode { margin-bottom: 0.5rem; }
@@ -1739,17 +1743,18 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
      sliding under you. */
   body.console-mode {
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
   }
   body.console-mode > header { flex: none; }
   body.console-mode > main { flex: 1; min-height: 0; }
-  body.console-mode #console-dock { position: static; flex: none; max-height: 40vh; }
+  body.console-mode #console-dock { position: static; flex: none; max-height: 40vh; max-height: 40dvh; }
 
   body.console-mode main {
     display: grid;
-    grid-template-columns: var(--rail-w, 340px) 7px minmax(0, 1fr);
+    grid-template-columns: min(var(--rail-w, 340px), 45vw) 7px minmax(0, 1fr);
     grid-template-areas:
       "upload resize stage"
       "rail   resize stage";
@@ -1770,11 +1775,14 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
     overflow-y: auto; }
   body.console-mode #console-rail   { grid-area: rail; display: block; min-width: 0;
     min-height: 0; overflow-y: auto; }
+  /* The stage never scrolls: the focused card takes the whole panel and its
+     two columns divide it. Only the inspector scrolls, and the bed zooms. */
   body.console-mode #queue-section  { grid-area: stage; min-width: 0; min-height: 0;
-    margin-top: 0; overflow-y: auto; }
+    margin-top: 0; overflow: hidden; display: flex; flex-direction: column; }
+  body.console-mode #queue-list { flex: 1 1 auto; min-height: 0; }
   /* The library must not take so much of the column that the job rail under
      it has no room left to scroll in. */
-  body.console-mode main { grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
+  body.console-mode main { grid-template-rows: minmax(0, auto) minmax(9rem, 1fr); }
   body.console-mode #console-resizer { grid-area: resize; }
 
   /* The rail is one narrow column, so the drop zone sits above the library
@@ -1788,8 +1796,11 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 
   /* One job on the stage at a time. */
   body.console-mode #queue-list .job-card { display: none; }
-  body.console-mode #queue-list .job-card.console-focus { display: block; margin: 0; }
-  body.console-mode #queue-list .job-card.console-focus .job-body { display: block; }
+  body.console-mode #queue-list .job-card.console-focus { display: flex; flex-direction: column;
+    flex: 1 1 auto; min-height: 0; margin: 0; }
+  body.console-mode #queue-list .job-card.console-focus > * { flex: none; }
+  body.console-mode #queue-list .job-card.console-focus > .job-body { display: flex;
+    flex-direction: column; flex: 1 1 auto; min-height: 0; }
   body.console-mode #queue-list .job-card.console-focus .job-card-head { cursor: default; }
   body.console-mode #queue-list .job-card.console-focus .job-card-head .card-section-caret { display: none; }
   body.console-mode #queue-empty { grid-area: stage; }
@@ -1797,13 +1808,27 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   /* The stage: the card's two columns side by side — bed, then inspector. */
   body.console-mode .job-card.console-focus .columns {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 7px var(--inspector-w, 360px);
+    grid-template-columns: minmax(0, 1fr) 7px min(var(--inspector-w, 360px), 50%);
+    grid-template-rows: minmax(0, 1fr);
+    flex: 1 1 auto;
+    min-height: 0;
     gap: 0 1rem;
-    align-items: start;
+    align-items: stretch;
+    margin-top: 1rem;
   }
   body.console-mode .job-card.console-focus .col-resizer { display: block; }
-  body.console-mode .job-card.console-focus .col-preview { position: sticky; top: 1rem; }
-  body.console-mode .job-card.console-focus .svg-preview { height: min(68vh, 740px); }
+  /* Bed column: the preview takes every pixel the zoom row and stats leave,
+     so it follows the window instead of being a fixed height. */
+  body.console-mode .job-card.console-focus .col-preview {
+    display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow-y: auto; }
+  body.console-mode .job-card.console-focus .col-preview > * { flex: none; }
+  body.console-mode .job-card.console-focus .col-preview > .preview-frame {
+    flex: 1 1 0; min-height: 12rem; display: flex; flex-direction: column; }
+  body.console-mode .job-card.console-focus .svg-preview { flex: 1 1 0; height: auto; min-height: 0; }
+  /* Inspector column: the one thing on the stage that scrolls. */
+  body.console-mode .job-card.console-focus .col-form {
+    min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain;
+    padding-right: 0.25rem; }
 
   /* The rail rows: the list you pick from. */
   #console-rail .rail-label {
@@ -1848,16 +1873,18 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
     border-top: 1px solid var(--border);
     box-shadow: 0 -2px 12px rgba(0,0,0,0.10);
     display: flex;
-    flex-direction: column;
+    flex-flow: row wrap;
+    align-items: center;
     overflow-y: auto;
   }
+  body.console-mode #console-dock .controls-bar { flex: 1 1 36rem; min-width: 0; }
+  body.console-mode #console-dock #queue-controls { flex: 0 0 auto; }
   body.console-mode #console-dock .controls-bar,
   body.console-mode #console-dock #queue-controls {
     margin: 0; border: 0; background: transparent; position: static;
     padding: 0.5rem 1rem;
   }
   body.console-mode #console-dock #queue-controls { order: -1; }
-  body.console-mode #console-dock .controls-bar { border-top: 1px solid var(--border-soft); }
 
   body.console-mode .dock-primary {
     font-size: 1.05rem;
@@ -1887,7 +1914,11 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 /* The artwork is a handle. Only .paper-content — the sheet and the bed are
    not draggable, because paper size is a setting and dragging paper would
    imply the bed moves. */
-.svg-preview .paper-content { cursor: grab; }
+.svg-preview .paper-content { cursor: grab; touch-action: none; }
+/* The canvas owns pinch (see enablePreviewZoom); the page around it must not
+   zoom when the canvas is pinched, or the windows scale with it. */
+body { touch-action: pan-x pan-y; }
+.svg-preview { touch-action: pan-x pan-y; }
 .svg-preview.dragging .paper-content { cursor: grabbing; }
 .svg-preview.dragging { user-select: none; }
 .job-card.readonly .svg-preview .paper-content { cursor: default; }
@@ -1917,6 +1948,7 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
   body.phone-remote #console-dock,
   body.phone-remote .controls-bar { display: none; }
 
+  .pr-clock-wrap[hidden] { display: none; }
   .pr-clock-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.4rem 0 0.2rem; }
   .pr-clock {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -2110,9 +2142,13 @@ body.console-mode .progress-what:hover { color: var(--accent-dark); }
   /* The machine: pen, motors, and the three one-tap moves. */
   .pr-machine-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .pr-machine-grid button { width: 100%; min-height: 2.75rem; font-size: 0.9rem; }
-  .pr-machine-jog { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+  .pr-machine-jog { display: flex; flex-direction: column; gap: 0.5rem; }
   .pr-machine-jog[hidden] { display: none; }
-  .pr-jog-btn { width: 100%; min-height: 3rem; font-size: 1.4rem; line-height: 1; }
+  .pr-action { width: 100%; min-height: 3rem; display: flex; align-items: center;
+    justify-content: flex-start; gap: 0.8rem; text-align: left; font-size: 0.95rem; }
+  .pr-action-icon { flex: 0 0 1.6rem; display: inline-flex; justify-content: center;
+    font-size: 1.4rem; line-height: 1; }
+  .pr-action-icon svg { width: 1.4rem; height: 1.4rem; }
 
   /* The way back to the editor, and in the editor the way back here. Quiet:
      it is the exit, not an action. */
@@ -2134,3 +2170,8 @@ body.console-mode .progress-what:hover { color: var(--accent-dark); }
 /* Nothing is greyed here any more, because nothing shown is refused — except
    the speed group at a pen-change pause, which says why in its own note. */
 .job-card.live-only.readonly .col-form { opacity: 1; }
+
+/* Shown only while the board's CPU is saturated. */
+.cpu-load { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-muted, inherit); }
+.cpu-load[hidden] { display: none; }
+.cpu-dot { width: 9px; height: 9px; border-radius: 50%; background: #d33; box-shadow: 0 0 0 3px rgba(221, 51, 51, 0.25); }

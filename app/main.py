@@ -26,7 +26,7 @@ from lxml import etree
 
 from . import (
     camera, config, export, ink_cache, layer_group, notify, optimize_expert_queue,
-    optimize_queue, placement, plan_queue, plot_worker, rate_units, state,
+    optimize_queue, placement, plan_queue, plot_worker, rate_units, state, sysload,
     svg_complexity, svg_optimize, svg_utils, updates, upload_queue, workload,
 )
 
@@ -3083,6 +3083,11 @@ def get_version():
 
 class UpdateSkip(BaseModel):
     version: str
+
+
+@app.get("/system/load")
+def system_load():
+    return sysload.sample()
 
 
 @app.get("/update/status")

@@ -141,7 +141,19 @@ function markDockPrimary() {
   }
 }
 
+// The console is a desktop layout: it wants a mouse and the room for a rail
+// beside a stage. A tablet, in either orientation, gets the stacked layout and
+// no way to ask for the console.
+const consoleQuery = window.matchMedia(
+  "(min-width: 1024px) and (hover: hover) and (pointer: fine)");
+// iPadOS Safari answers as a Mac, and with a trackpad attached it can claim a
+// fine, hovering pointer too; a Mac with a touch screen is an iPad.
+const isIpad = /iPad/.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function consoleAvailable() { return consoleQuery.matches && !isIpad; }
+
 function currentLayout() {
+  if (!consoleAvailable()) return "stack";
   try {
     if (localStorage.getItem("layout") === "stack") return "stack";
   } catch (e) { /* blocked storage reads as the console */ }
@@ -149,8 +161,9 @@ function currentLayout() {
 }
 
 function renderLayout(mode) {
-  document.body.classList.toggle("console-mode", mode === "console");
-  const consoleOn = mode === "console";
+  const consoleOn = mode === "console" && consoleAvailable();
+  document.body.classList.toggle("console-mode", consoleOn);
+  layoutBtn.hidden = !consoleAvailable();
   syncDock(consoleOn);
   consoleRail.hidden = !consoleOn;
   $("console-resizer").hidden = !consoleOn;
@@ -241,8 +254,10 @@ function enableResizer(cfg, getStart) {
 
 // Restore both widths before the first paint of the console.
 function restorePanelWidths() {
-  applyPanelWidth("--rail-w", "railW", readStoredWidth("railW", 340));
-  applyPanelWidth("--inspector-w", "inspectorW", readStoredWidth("inspectorW", 360));
+  // Narrower defaults on a 1024px screen, where 340 + 360 left the bed ~180px.
+  const narrow = window.innerWidth < 1200;
+  applyPanelWidth("--rail-w", "railW", readStoredWidth("railW", narrow ? 300 : 340));
+  applyPanelWidth("--inspector-w", "inspectorW", readStoredWidth("inspectorW", narrow ? 300 : 360));
 }
 restorePanelWidths();
 enableResizer(RESIZERS[0], () =>
@@ -360,6 +375,9 @@ function renderConsoleRail() {
     }
   }
 }
+
+// Rotating a tablet or resizing a window crosses the threshold without a reload.
+consoleQuery.addEventListener("change", () => renderLayout(currentLayout()));
 
 layoutBtn.addEventListener("click", () => {
   applyLayout(currentLayout() === "console" ? "stack" : "console");
@@ -3093,6 +3111,7 @@ function enableBedDrag(card) {
     if (!rect || !rect.width || !(bedW > 0)) return;
 
     drag = {
+      pid: ev.pointerId,
       pxPerMm: rect.width / bedW,
       x0: ev.clientX, y0: ev.clientY,
       ox, oy,
@@ -3106,7 +3125,7 @@ function enableBedDrag(card) {
   });
 
   previewEl.addEventListener("pointermove", (ev) => {
-    if (!drag) return;
+    if (!drag || ev.pointerId !== drag.pid) return;   // a second finger is a pinch
     const dx = (ev.clientX - drag.x0) / drag.pxPerMm;
     const dy = (ev.clientY - drag.y0) / drag.pxPerMm;
     if (!drag.moved && Math.abs(ev.clientX - drag.x0) < 3
@@ -3119,8 +3138,21 @@ function enableBedDrag(card) {
     drag.oy.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
-  const end = (ev) => {
+  // A second finger turns the gesture into a pinch: put the artwork back where
+  // the first finger found it rather than committing a half-drag.
+  previewEl.addEventListener("pinchstart", () => {
     if (!drag) return;
+    const { ox, oy, startX, startY, moved } = drag;
+    drag = null;
+    previewEl.classList.remove("dragging");
+    if (!moved) return;
+    ox.value = startX; oy.value = startY;
+    ox.dispatchEvent(new Event("input", { bubbles: true }));
+    oy.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  const end = (ev) => {
+    if (!drag || ev.pointerId !== drag.pid) return;
     const moved = drag.moved;
     const { ox, oy } = drag;
     drag = null;
@@ -3711,7 +3743,14 @@ function setPreviewZoom(card, job, z) {
   if (el) el.classList.toggle("zoomed", ctx.zoom > 1);
   const out = card.querySelector(".preview-zoom-level");
   if (out) out.textContent = `${Math.round(ctx.zoom * 100)}%`;
+  // Zoom about the centre of what is in view, not the top-left corner.
+  const cx = el ? (el.scrollLeft + el.clientWidth / 2) / (el.scrollWidth || 1) : 0;
+  const cy = el ? (el.scrollTop + el.clientHeight / 2) / (el.scrollHeight || 1) : 0;
   updatePreviewTransform(card, job);
+  if (el && ctx.zoom > 1) {
+    el.scrollLeft = cx * el.scrollWidth - el.clientWidth / 2;
+    el.scrollTop = cy * el.scrollHeight - el.clientHeight / 2;
+  }
 }
 
 // The red delta dot + footprint square can be switched off. A per-browser
@@ -3744,6 +3783,20 @@ function enablePreviewZoom(card) {
   }
   const el = card.querySelector(".svg-preview");
   if (!el) return;
+  // In the console the box is sized by the window, not by a number: re-fit the
+  // bed whenever it changes size (resize, a card gaining focus, a panel drag).
+  if (window.ResizeObserver) {
+    let queued = false;
+    new ResizeObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        const job = serverState.queue.find((x) => x.job_id === card.dataset.id);
+        if (job) updatePreviewTransform(card, job);
+      });
+    }).observe(el);
+  }
   const jobOf = () => serverState.queue.find((x) => x.job_id === card.dataset.id);
   const step = (mult) => {
     const job = jobOf();
@@ -3763,6 +3816,39 @@ function enablePreviewZoom(card) {
     ev.preventDefault();
     step(ev.deltaY < 0 ? 1.1 : 1 / 1.1);
   }, { passive: false });
+
+  // Two-finger pinch. The page itself is not allowed to zoom (touch-action in
+  // style.css), so without this a pinch on the bed would do nothing at all.
+  const touches = new Map();
+  let pinch = null;
+  const spread = () => {
+    const [a, b] = [...touches.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  el.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType !== "touch") return;
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (touches.size === 2) {
+      const job = jobOf();
+      pinch = { d0: spread() || 1, z0: job ? previewZoom(job.job_id) : 1 };
+      el.dispatchEvent(new Event("pinchstart"));
+    }
+  });
+  el.addEventListener("pointermove", (ev) => {
+    const t = touches.get(ev.pointerId);
+    if (!t) return;
+    t.x = ev.clientX; t.y = ev.clientY;
+    const job = jobOf();
+    if (pinch && touches.size === 2 && job) {
+      setPreviewZoom(card, job, pinch.z0 * spread() / pinch.d0);
+    }
+  });
+  const lift = (ev) => {
+    touches.delete(ev.pointerId);
+    if (touches.size < 2) pinch = null;
+  };
+  el.addEventListener("pointerup", lift);
+  el.addEventListener("pointercancel", lift);
 }
 
 function updatePreviewTransform(card, job) {
@@ -6000,9 +6086,9 @@ function renderPhoneRun() {
     const jog = phoneRun.querySelector(".pr-machine-jog");
     jog.hidden = !jogIdle;
     if (jogIdle) {
-      const jogSrcs = phoneJogBtns();
-      phoneRebuild(jog, phoneProxyKey(jogSrcs), () => {
-        for (const src of jogSrcs) jog.appendChild(phoneProxy(src, "neutral pr-jog-btn"));
+      const jogActs = phoneJogActions();
+      phoneRebuild(jog, phoneProxyKey(jogActs.map(([b]) => b)), () => {
+        for (const [src, key] of jogActs) jog.appendChild(phoneAction(src, key));
       });
     }
   }
@@ -6297,15 +6383,25 @@ function formatHoursMinutes(secs) {
   return `${h}:${String(m).padStart(2, "0")}`;
 }
 
-// Approximates one layer's share of the job's single simulated estimate by
-// its share of the selected layers' total pen-down distance — cheap (no
-// per-layer simulation) and good enough for an hours:minutes readout. Travel
-// moves and pen-lift overhead aren't split out, so this is directional, not
-// exact.
+// One layer's time. The estimate is simulated stage by stage, and a layer
+// plotted on its own is its own stage, so its time is simply that stage's
+// (job.stage_estimates). Only layers plotted together in one stage share a
+// figure, split by pen-down length. A share of the job's total by length was
+// wrong by half on real drawings: a stippled layer is mostly pen lifts, which
+// length doesn't see. The length share of the whole job is left for an
+// estimate saved before stage times were recorded.
 function layerEstimateSeconds(job, ctx, layerIndex) {
   const lengths = ctx && ctx.layerLengthsMm;
   const total = job.estimated_total_seconds;
-  if (!lengths || total == null) return null;
+  if (total == null) return null;
+  const stage = (job.stage_estimates || []).find((s) => s.layer_indices.includes(layerIndex));
+  if (stage) {
+    if (stage.layer_indices.length === 1) return stage.seconds;
+    if (!lengths) return null;
+    const stageLen = stage.layer_indices.reduce((sum, i) => sum + (lengths[i] || 0), 0);
+    return stageLen ? (lengths[layerIndex] || 0) / stageLen * stage.seconds : null;
+  }
+  if (!lengths) return null;
   const selected = job.layer_selections.filter((s) => s.selected !== false).map((s) => s.index);
   if (!selected.includes(layerIndex)) return null;
   const totalLen = selected.reduce((sum, i) => sum + (lengths[i] || 0), 0);
@@ -8711,3 +8807,16 @@ function refreshPreviews() {
   });
 }
 window.addEventListener("resize", refreshPreviews);
+
+// Red "CPU" dot in the header while the Pi is saturated.
+(function pollCpuLoad() {
+  const el = document.getElementById("cpu-load");
+  const tick = async () => {
+    try {
+      const res = await fetch("/system/load");
+      if (res.ok && el) el.hidden = !(await res.json()).overloaded;
+    } catch (_) { /* offline: leave as is */ }
+    setTimeout(tick, 5000);
+  };
+  tick();
+})();
