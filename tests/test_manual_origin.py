@@ -47,6 +47,7 @@ JOB = {
 def _reset():
     state.set_origin_nudge(0.0, 0.0)
     state.set_manual_origin_offset(0.0, 0.0)
+    state.set_carriage_pen_offset(0.0, 0.0)
 
 
 def pair():
@@ -610,6 +611,124 @@ def test_a_run_ending_on_an_offset_pen_walks_it_back(idle, pens, monkeypatch):
         plot_worker._run_pen_offset = (0.0, 0.0)
     assert [_rounded(m) for m in moves] == [(-0.3, -0.2), (0.3, 0.2)]
     assert state.origin_nudge() == (0.0, 0.0)
+
+
+# Check paper origin / Pen changed ----------------------------------------------
+#
+# Both put the carriage on a pen's offset before the run would. Each records
+# that it did, and the run moves only the difference: the offset is applied
+# once, whichever of them got there first.
+
+def _stub_stage_render(monkeypatch, seen):
+    for name in ("filter_to_layers", "transform_to_paper"):
+        monkeypatch.setattr(plot_worker.svg_utils, name, lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker, "_apply_line_order", lambda *a, **k: None)
+    monkeypatch.setattr(plot_worker.axis_skew, "apply_axis_skew", lambda *a, **k: None)
+
+    def stage(svg, mode, job):
+        seen.append(_rounded(state.origin_nudge()))
+        return plot_worker.STOPPED_COMPLETED, ""
+    monkeypatch.setattr(plot_worker, "_run_stage", stage)
+
+
+def test_check_origin_goes_to_the_first_pens_paper_origin(idle, paper_origin, pens, monkeypatch):
+    monkeypatch.setattr(state, "next_ready_job", lambda: dict(_with_pens("pn", "pa"), svg_id="mo"))
+    plot_worker.manual_jog(20.0, 3.0)
+    plot_worker.jog_to_pen_paper_origin()
+    assert _rounded(state.manual_origin_offset()) == (5.7, 5.8)
+    assert state.carriage_pen_offset() == (-0.3, -0.2)
+    # Absolute: a second press does not walk the offset in again.
+    n = len(idle)
+    plot_worker.jog_to_pen_paper_origin()
+    assert _rounded(state.manual_origin_offset()) == (5.7, 5.8)
+    assert all(_rounded(m) == (0.0, 0.0) for m in idle[n:])
+
+
+def test_check_origin_needs_a_ready_job(idle, monkeypatch):
+    monkeypatch.setattr(state, "next_ready_job", lambda: None)
+    with pytest.raises(RuntimeError, match="No ready job"):
+        plot_worker.jog_to_pen_paper_origin()
+    assert idle == []
+
+
+def test_a_run_after_check_origin_does_not_add_the_offset_again(idle, pens, monkeypatch):
+    moves = idle
+    seen = []
+    _stub_stage_render(monkeypatch, seen)
+    (main.UPLOAD_DIR / "mo.svg").write_text(SVG)
+    job = state.add_job(dict(_with_pens("pa", "pn", "pz"), svg_id="mo",
+                             pause_between_layers=False))
+    stages = [{"layer_indices": [i], "labels": [str(i)], "status": "pending"}
+              for i in range(3)]
+    state.update_job(job["job_id"], stages=stages, current_stage_index=0,
+                     status="plotting")
+    # Where Check paper origin leaves the carriage for pen A.
+    state.set_manual_origin_offset(6.0, 7.0)
+    state.set_carriage_pen_offset(0.0, 1.0)
+    try:
+        plot_worker._run_staged_loop(job["job_id"], main.UPLOAD_DIR / "mo.svg", "plot")
+        assert state.get_job(job["job_id"])["status"] == "completed"
+        # Pen A is already on its offset: its stage moves nothing; the others
+        # move by the difference, the run walks back to where it began, then
+        # off pen A's offset onto the plain paper origin for the next job.
+        assert seen == [(0.0, 0.0), (-0.3, -1.2), (0.0, -1.0)]
+        assert [_rounded(m) for m in moves] == [(-0.3, -1.2), (0.3, 0.2), (0.0, 1.0),
+                                                (0.0, -1.0)]
+        assert state.origin_nudge() == (0.0, 0.0)
+        assert state.manual_origin_offset() == (6.0, 6.0)
+        assert state.carriage_pen_offset() == (0.0, 0.0)
+    finally:
+        state.remove_job(job["job_id"])
+
+
+@pytest.mark.parametrize("move", ["paper_origin", "home", "set_origin", "park"])
+def test_the_pen_free_moves_forget_the_offset(idle, paper_origin, pens, monkeypatch, move):
+    monkeypatch.setattr(state, "next_ready_job", lambda: dict(_with_pens("pa"), svg_id="mo"))
+    plot_worker.jog_to_pen_paper_origin()
+    assert state.carriage_pen_offset() == (0.0, 1.0)
+    {"paper_origin": plot_worker.jog_to_paper_origin,
+     "home": plot_worker.manual_jog_home,
+     "set_origin": plot_worker.set_origin,
+     "park": plot_worker.jog_to_park}[move]()
+    assert state.carriage_pen_offset() == (0.0, 0.0)
+
+
+def test_a_fine_tune_after_check_origin_keeps_the_offset(idle, paper_origin, pens, monkeypatch):
+    monkeypatch.setattr(state, "next_ready_job", lambda: dict(_with_pens("pa"), svg_id="mo"))
+    plot_worker.jog_to_pen_paper_origin()
+    plot_worker.manual_jog(0.1, -0.1)
+    assert state.carriage_pen_offset() == (0.0, 1.0)
+
+
+def test_pen_changed_moves_to_the_next_pen_once(paused, pens):
+    job, moves = paused
+    stages = [{"layer_indices": [0], "labels": ["a"], "status": "completed"},
+              {"layer_indices": [1], "labels": ["b"], "status": "pending"}]
+    state.update_job(job["job_id"], stages=stages, current_stage_index=1,
+                     layer_selections=_with_pens("pa", "pn")["layer_selections"])
+    plot_worker._run_pen_offset = (0.0, 1.0)  # stage 0 drew with pen A
+    try:
+        plot_worker.apply_next_pen_offset()
+        plot_worker.apply_next_pen_offset()
+        # The stage start then finds it applied.
+        plot_worker._apply_stage_pen_offset(state.get_job(job["job_id"]), stages[1])
+        assert [_rounded(m) for m in moves] == [(-0.3, -1.2)]
+        assert _rounded(state.origin_nudge()) == (-0.3, -1.2)
+    finally:
+        plot_worker._run_pen_offset = (0.0, 0.0)
+
+
+def test_pen_changed_is_pause_only(idle):
+    with pytest.raises(RuntimeError, match="pen-change pause"):
+        plot_worker.apply_next_pen_offset()
+    assert idle == []
+
+
+def test_mark_lowers_then_raises(monkeypatch):
+    calls = []
+    monkeypatch.setattr(plot_worker, "manual_pen", lambda raise_pen: calls.append(raise_pen))
+    plot_worker.mark_pen()
+    assert calls == [False, True]
 
 
 @pytest.mark.parametrize("raw, expected", [

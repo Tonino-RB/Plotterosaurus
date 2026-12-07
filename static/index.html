@@ -1374,9 +1374,12 @@
     <section id="queue-controls" hidden>
       <div class="actions">
         <button id="plot-btn" class="primary" data-i18n="controls.plot">Plot</button>
+        <button id="check-origin-btn" class="secondary" hidden title="Move the pen to the paper origin as the first pen of the next plot sees it (its origin offset included), to check it is over the sheet's corner. Plot will not add the offset again." data-i18n="controls.check_origin" data-i18n-title="controls.check_origin_title">Check paper origin</button>
         <button id="pause-btn" class="secondary" hidden data-i18n="controls.pause">Pause</button>
         <button id="pause-pen-up-btn" class="secondary" hidden title="Pause at the next pen lift to avoid leaving a dot mid-stroke (useful for pump-action pens)." data-i18n="controls.pause_pen_up" data-i18n-title="controls.pause_pen_up_title">Pause at Pen Lift</button>
         <button id="resume-btn" class="primary" hidden data-i18n="controls.resume">Resume</button>
+        <button id="mark-origin-btn" class="secondary" hidden title="Lower the pen once and raise it, to mark where its tip stands." data-i18n="controls.mark_origin" data-i18n-title="controls.mark_origin_title">Mark origin</button>
+        <button id="pen-changed-btn" class="secondary" hidden title="The new pen is in: move to its own paper origin (its origin offset), so it can be checked against the previous pen's mark. Continue will not move it again." data-i18n="controls.pen_changed" data-i18n-title="controls.pen_changed_title">Pen changed</button>
         <button id="continue-btn" class="primary" hidden data-i18n="controls.continue">Continue</button>
         <button id="calibrate-btn" class="secondary" hidden data-i18n="controls.calibrate">Plot Calibration Layer</button>
         <button id="cancel-btn" class="danger" hidden data-i18n="common.cancel">Cancel</button>

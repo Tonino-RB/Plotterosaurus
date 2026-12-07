@@ -9,10 +9,13 @@ const queueEmpty = $("queue-empty");
 const queueControls = $("queue-controls");
 const topMessage = $("top-message");
 const plotBtn = $("plot-btn");
+const checkOriginBtn = $("check-origin-btn");
 const pauseBtn = $("pause-btn");
 const pausePenUpBtn = $("pause-pen-up-btn");
 const resumeBtn = $("resume-btn");
 const continueBtn = $("continue-btn");
+const markOriginBtn = $("mark-origin-btn");
+const penChangedBtn = $("pen-changed-btn");
 const calibrateBtn = $("calibrate-btn");
 const cancelBtn = $("cancel-btn");
 const redrawControls = $("redraw-controls");
@@ -5142,6 +5145,47 @@ pauseBtn.addEventListener("click", () => postAction("/queue/pause"));
 pausePenUpBtn.addEventListener("click", () => postAction("/queue/pause-at-pen-up"));
 resumeBtn.addEventListener("click", () => postAction("/queue/resume"));
 continueBtn.addEventListener("click", () => postAction("/queue/continue"));
+
+// Walk the pen to the paper origin as the next plot's first pen sees it (its
+// origin offset included), to check it before plotting. Plot then moves only
+// the difference, so the offset is never added twice (see
+// plot_worker.jog_to_pen_paper_origin).
+async function checkPaperOrigin(confirmBelowOrigin) {
+  try {
+    const res = await fetch("/pen/jog-pen-paper-origin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm_below_origin: !!confirmBelowOrigin }),
+    });
+    if (!res.ok) {
+      const { code, text } = await readErrDetail(res);
+      if (code === "jog_below_origin") {
+        askBelowOrigin(() => checkPaperOrigin(true));
+        return;
+      }
+      throw new Error(text);
+    }
+    flashJogResult(checkOriginBtn, true);
+  } catch (e) {
+    flashJogResult(checkOriginBtn, false);
+  }
+}
+checkOriginBtn.addEventListener("click", () => checkPaperOrigin(false));
+
+// At a pen-change pause: Mark origin dots the paper where the tip stands; Pen
+// changed moves to the new pen's own paper origin, so a second Mark shows
+// whether the two pens meet (the origin nudge corrects them if not).
+async function postFlash(url, btn) {
+  try {
+    const res = await fetch(url, { method: "POST" });
+    if (!res.ok) throw new Error(await readErr(res));
+    flashJogResult(btn, true);
+  } catch (e) {
+    flashJogResult(btn, false);
+  }
+}
+markOriginBtn.addEventListener("click", () => postFlash("/pen/mark", markOriginBtn));
+penChangedBtn.addEventListener("click", () => postFlash("/queue/pen-changed", penChangedBtn));
 calibrateBtn.addEventListener("click", () => postAction("/queue/calibrate"));
 cancelBtn.addEventListener("click", () => postAction("/queue/cancel"));
 
@@ -5638,7 +5682,16 @@ const phoneSecondaryOrder = () => [pausePenUpBtn, calibrateBtn, cancelBtn];
 
 // Pen, motors, and the three one-tap moves.
 const phoneMachineBtns = () => [penUpBtn, penDownBtn, motorsEnableBtn, motorsDisableBtn];
-const phoneJogBtns = () => [jogHomeBtn, jogShortcutBtn, jogParkBtn];
+// The moves, in the order a person reaches for them: look at the paper's
+// corner, go to the far one, come back, nudge, and when it is right, say so.
+const phoneJogActions = () => [
+  [jogShortcutBtn, "phone.go_origin"],
+  [checkOriginBtn, "controls.check_origin"],
+  [jogParkBtn, "phone.far_end"],
+  [jogHomeBtn, "phone.home"],
+  [jogFinetuneBtn, "phone.fine_tune"],
+  [jogOriginBtn, "phone.set_home"],
+].filter(([b]) => !b.hidden);
 
 // Per-job queue actions, in the order a list is handled.
 const PHONE_JOB_ACTIONS = [".job-move-top", ".job-move-up", ".job-move-down",
@@ -5684,6 +5737,25 @@ function phoneProxy(src, className) {
   b.className = className;
   b.textContent = src.textContent.trim();
   if (src.title) b.title = src.title;
+  b.disabled = src.disabled;
+  b.onclick = () => src.click();
+  return b;
+}
+
+// A one-tap move that wears its icon and says in words what it does.
+function phoneAction(src, key) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "neutral pr-action";
+  const icon = document.createElement("span");
+  icon.className = "pr-action-icon";
+  icon.setAttribute("aria-hidden", "true");
+  const svg = src.querySelector("svg");
+  if (svg) icon.appendChild(svg.cloneNode(true));
+  else icon.textContent = src === checkOriginBtn ? "◎" : src.textContent.trim();
+  const label = document.createElement("span");
+  label.textContent = t(key);
+  b.append(icon, label);
   b.disabled = src.disabled;
   b.onclick = () => src.click();
   return b;
@@ -5959,6 +6031,8 @@ function applyTopControls() {
   // Plot runs the topmost ready job, so it is offered whenever there is one
   // and nothing is currently running.
   plotBtn.hidden = !!active || !s.queue.some((j) => j.status === "ready");
+  checkOriginBtn.hidden = plotBtn.hidden;
+  checkOriginBtn.disabled = s.status !== "idle";
   pauseBtn.hidden = !active || status !== "plotting";
   pausePenUpBtn.hidden = !active || status !== "plotting";
   const penUpPending = !!s.pause_at_pen_up_pending;
@@ -5967,6 +6041,8 @@ function applyTopControls() {
   resumeBtn.hidden = !active || status !== "paused";
   redrawControls.hidden = !(active && status === "paused");
   continueBtn.hidden = !(active && status === "awaiting_pen_change");
+  markOriginBtn.hidden = continueBtn.hidden;
+  penChangedBtn.hidden = continueBtn.hidden;
   // Calibration button: visible only at a pen-change pause when this job has
   // at least one type='calibration' layer. Label switches singular/plural.
   const calLayers = active && status === "awaiting_pen_change"

@@ -163,6 +163,13 @@ _origin_nudge: dict = {"x_mm": 0.0, "y_mm": 0.0}
 # bed coordinate. Session-only, unrelated to _origin_nudge above (that one
 # corrects an active job mid-plot).
 _manual_origin_offset: dict = {"x_mm": 0.0, "y_mm": 0.0}
+# The pen origin offset already included in _manual_origin_offset: set when the
+# idle carriage is walked to a pen's own paper origin (see
+# plot_worker.jog_to_pen_paper_origin), cleared by the absolute moves that
+# ignore pens (⇱, ⌂, park). A run starts from it, so it moves the carriage by
+# the difference to its first pen rather than adding that pen's offset again.
+# Session-only, like the offset it describes.
+_carriage_pen_offset: tuple[float, float] = (0.0, 0.0)
 # Camera recording state (see app/camera.py). job_id is None for a manually
 # started recording that isn't tied to any job.
 _recording: dict = {"status": "idle", "job_id": None}  # idle | recording | paused
@@ -575,6 +582,15 @@ def set_manual_origin_offset(x_mm: float, y_mm: float) -> None:
 
 def manual_origin_offset() -> tuple[float, float]:
     return _manual_origin_offset["x_mm"], _manual_origin_offset["y_mm"]
+
+
+def set_carriage_pen_offset(x_mm: float, y_mm: float) -> None:
+    global _carriage_pen_offset
+    _carriage_pen_offset = (x_mm, y_mm)
+
+
+def carriage_pen_offset() -> tuple[float, float]:
+    return _carriage_pen_offset
 
 
 def set_recording(status: str, job_id: str | None) -> None:

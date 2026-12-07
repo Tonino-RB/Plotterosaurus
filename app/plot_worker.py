@@ -1124,6 +1124,15 @@ def manual_pen(raise_pen: bool) -> None:
         ad.disconnect()
 
 
+def mark_pen() -> None:
+    """Lower the pen once and raise it again: a dot where the tip stands, so
+    at a pen-change pause the next pen can be checked against the mark the
+    previous one left on the paper origin. Same conditions and heights as
+    manual_pen, of which it is two calls."""
+    manual_pen(raise_pen=False)
+    manual_pen(raise_pen=True)
+
+
 def _raise_pen_to_default() -> None:
     """At a pen-change pause, bring the pen to the default up height — the
     stage just finished left it at its own pen's — so every pen is swapped
@@ -1759,7 +1768,29 @@ def _undo_origin_nudge() -> None:
                 log.exception("could not walk the origin nudge back to the run's origin")
                 manual_x, manual_y = state.manual_origin_offset()
                 state.set_manual_origin_offset(manual_x + x, manual_y + y)
+                # The pen offset the run left standing is folded in with it.
+                state.set_carriage_pen_offset(*_run_pen_offset)
         state.set_origin_nudge(0.0, 0.0)
+
+
+def _drop_carriage_pen_offset() -> None:
+    """At the end of a run, walk off any pen offset the carriage still stands
+    on (the one Check paper origin put it on, which the run walked back to),
+    so the next job starts from the plain paper origin like after ⇱ — the
+    offset belongs to the pen that was checked, and the next job may start
+    with another. Logged, not raised, like _undo_origin_nudge: the carriage
+    then still stands on it, and the record says so."""
+    ox, oy = state.carriage_pen_offset()
+    if not (ox or oy):
+        return
+    try:
+        # Back toward the spot ⇱ / the user's aim had it on before the check,
+        # so landing above/left of the origin was already accepted there.
+        _guarded_jog(-ox, -oy, True)
+    except Exception:
+        log.exception("could not walk the carriage off the checked pen's offset")
+        return
+    state.set_carriage_pen_offset(0.0, 0.0)
 
 
 def manual_jog(dx_mm: float, dy_mm: float, confirm_below_origin: bool = False) -> None:
@@ -1862,6 +1893,7 @@ def set_origin() -> None:
     with _worker_lock:
         _claim_idle_machine()
         state.set_manual_origin_offset(0.0, 0.0)
+        state.set_carriage_pen_offset(0.0, 0.0)
 
 
 def jog_to_paper_origin() -> None:
@@ -1889,11 +1921,46 @@ def jog_to_paper_origin() -> None:
 
     A pen's origin offset is not added here: the run applies it itself when
     that pen's stage starts (see _apply_stage_pen_offset), so the carriage
-    waits on the paper origin and nothing is counted twice."""
+    waits on the paper origin and nothing is counted twice. Any pen offset the
+    carriage stood on (see jog_to_pen_paper_origin) is gone with the move."""
     machine = config.active_machine()
-    x, y = state.manual_origin_offset()
-    manual_jog(machine.get("paper_origin_x_mm", 0.0) - x,
-               machine.get("paper_origin_y_mm", 0.0) - y)
+    with _worker_lock:
+        _claim_idle_machine()
+        x, y = state.manual_origin_offset()
+        _guarded_jog(machine.get("paper_origin_x_mm", 0.0) - x,
+                     machine.get("paper_origin_y_mm", 0.0) - y, False)
+        state.set_carriage_pen_offset(0.0, 0.0)
+
+
+def jog_to_pen_paper_origin(confirm_below_origin: bool = False) -> None:
+    """Walk the carriage to where the next plot's first pen has its tip on
+    the paper origin: the machine's paper origin plus that pen's origin
+    offset — the spot the run would move it to anyway as the first layer
+    starts. It lets the user check the tip really is over the sheet's corner,
+    and fine-tune from there if not.
+
+    Absolute, like ⇱: a second press moves nothing. The offset it stands on is
+    recorded (state.carriage_pen_offset), and a run starts from that rather
+    than from none, so _apply_stage_pen_offset moves the carriage only by the
+    difference to the first pen — nothing at all when it is this same pen —
+    and the offset is never applied twice. A fine-tune afterwards is a plain
+    relative jog: it corrects the aim and keeps the recorded offset."""
+    job = state.next_ready_job()
+    if job is None:
+        raise RuntimeError("No ready job to check the paper origin for")
+    svg_path = _uploads() / f"{job['svg_id']}.svg"
+    # Only the first stage's layers are needed, and they do not depend on the
+    # same-pen tagging, which would parse the document for nothing.
+    first = _build_stages({**job, "skip_same_pen_pause": False}, svg_path)[0]
+    ox, oy = _stage_pen_offset(job, first)
+    machine = config.active_machine()
+    with _worker_lock:
+        _claim_idle_machine()
+        x, y = state.manual_origin_offset()
+        _guarded_jog(machine.get("paper_origin_x_mm", 0.0) + ox - x,
+                     machine.get("paper_origin_y_mm", 0.0) + oy - y,
+                     confirm_below_origin)
+        state.set_carriage_pen_offset(ox, oy)
 
 
 def _pen_offset(pen_id: str | None) -> tuple[float, float] | None:
@@ -1918,7 +1985,8 @@ def _stage_pen_offset(job: dict, stage: dict) -> tuple[float, float]:
 
 
 # The pen offset the carriage currently stands shifted by in this run (see
-# _apply_stage_pen_offset). Reset at the start and end of every run.
+# _apply_stage_pen_offset). Seeded at the start of a run from the offset the
+# idle carriage already stands on (state.carriage_pen_offset), reset at its end.
 _run_pen_offset: tuple[float, float] = (0.0, 0.0)
 
 
@@ -1932,16 +2000,33 @@ def _apply_stage_pen_offset(job: dict, stage: dict) -> None:
     pyaxidraw takes the carriage's spot as the stage's zero."""
     global _run_pen_offset
     tx, ty = _stage_pen_offset(job, stage)
-    dx, dy = round(tx - _run_pen_offset[0], 3), round(ty - _run_pen_offset[1], 3)
-    if dx == 0 and dy == 0:
-        return
+    # The standing offset is read under the lock too: the pause's Pen changed
+    # button (apply_next_pen_offset) and the stage start can both get here,
+    # and each must see the other's move or the carriage moves twice.
     with _nudge_lock:
+        dx, dy = round(tx - _run_pen_offset[0], 3), round(ty - _run_pen_offset[1], 3)
+        if dx == 0 and dy == 0:
+            return
         _jog_carriage(dx, dy)
         nx, ny = state.origin_nudge()
         # Rounded like the offsets themselves, so pens that cancel out leave an
         # exact zero for _undo_origin_nudge rather than float dust it would jog.
         state.set_origin_nudge(round(nx + dx, 3), round(ny + dy, 3))
-    _run_pen_offset = (tx, ty)
+        _run_pen_offset = (tx, ty)
+
+
+def apply_next_pen_offset() -> None:
+    """At a pen-change pause, once the new pen is in: move the carriage from
+    the finished pen's paper origin (where the stage left it) to the next
+    pen's, so the new tip can be lowered onto the mark the old one made and
+    the two compared — the origin nudge then corrects any gap. The stage
+    start finds the offset already applied and does not move again."""
+    job = state.active_job()
+    if job is None or job["status"] != "awaiting_pen_change":
+        raise RuntimeError("Origin nudge only available at a pen-change pause")
+    if _current_ad is not None:
+        raise RuntimeError("Plotter busy")
+    _apply_stage_pen_offset(job, job["stages"][job["current_stage_index"]])
 
 
 # How far short of the bed's far corner the park position stops, so the
@@ -1990,8 +2075,11 @@ def jog_to_park() -> None:
     button brings it back first, and _run_job's pre-flight refuses a plot
     whose ink the corner would push off the bed."""
     tx, ty = _park_target()
-    x, y = state.manual_origin_offset()
-    manual_jog(tx - x, ty - y)
+    with _worker_lock:
+        _claim_idle_machine()
+        x, y = state.manual_origin_offset()
+        _guarded_jog(tx - x, ty - y, False)
+        state.set_carriage_pen_offset(0.0, 0.0)
 
 
 def _park_after_completion(job_id: str) -> None:
@@ -2005,6 +2093,7 @@ def _park_after_completion(job_id: str) -> None:
         with _worker_lock:
             x, y = state.manual_origin_offset()
             _guarded_jog(tx - x, ty - y, False)
+            state.set_carriage_pen_offset(0.0, 0.0)
     except Exception:
         log.exception("could not park the carriage after job %s completed", job_id)
 
@@ -2021,6 +2110,7 @@ def manual_jog_home() -> None:
             return
         _jog_carriage(-x, -y)
         state.set_manual_origin_offset(0.0, 0.0)
+        state.set_carriage_pen_offset(0.0, 0.0)
 
 
 def set_live_pen_heights(pen_pos_up: int | None, pen_pos_down: int | None,
@@ -3074,7 +3164,9 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
     # be scaled by the same number or the layers stop registering with each
     # other. Cleared at the end of the run, so nothing outside one leaks it.
     global _run_absorb_scale, _run_crop_to_paper, _run_pen_offset
-    _run_pen_offset = (0.0, 0.0)
+    # The carriage may already stand on a pen's offset (see
+    # jog_to_pen_paper_origin): the first stage moves only the difference.
+    _run_pen_offset = state.carriage_pen_offset()
     _run_absorb_scale = _absorb_scale_for_run(job) if job else 1.0
     _run_crop_to_paper = _crop_to_paper_for_run(job) if job else False
     want_motor_disable = bool(job and job.get("disable_motors_on_complete"))
@@ -3090,6 +3182,7 @@ def _run_staged_loop(job_id: str, svg_path: Path, first_mode: str) -> None:
         _run_crop_to_paper = False
         _undo_origin_nudge()
         _run_pen_offset = (0.0, 0.0)
+        _drop_carriage_pen_offset()
         _reestimate_on_resume.discard(job_id)
         _clear_side_action_state()
         if camera.is_recording_job(job_id):

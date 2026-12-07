@@ -1316,12 +1316,12 @@ button.danger:active:not(:disabled) { background: var(--accent-dark); color: var
 }
 .jog-action-btn:hover:not(:disabled) { background: var(--border-dark); }
 .jog-action-btn:active:not(:disabled) { background: var(--accent-dark); color: var(--text); }
-.jog-action-btn.jog-flash-ok, .finetune-card button.jog-flash-ok { background: var(--ok); color: #fff; }
+.jog-action-btn.jog-flash-ok, .finetune-card button.jog-flash-ok, #queue-controls .actions button.jog-flash-ok { background: var(--ok); color: #fff; }
 @keyframes jog-flash-err-blink {
   0%, 49% { background: var(--danger); color: #fff; }
   50%, 100% { background: var(--border); color: var(--text); }
 }
-.jog-action-btn.jog-flash-err-blink, .finetune-card button.jog-flash-err-blink { animation: jog-flash-err-blink 0.4s steps(1, end) 2; }
+.jog-action-btn.jog-flash-err-blink, .finetune-card button.jog-flash-err-blink, #queue-controls .actions button.jog-flash-err-blink { animation: jog-flash-err-blink 0.4s steps(1, end) 2; }
 
 /* Wide enough that .form-row wraps it onto its own line rather than letting
    the three-way segmented control overflow and clip its last option — which

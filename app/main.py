@@ -2578,6 +2578,18 @@ def api_nudge_origin_queue(req: NudgeOriginRequest):
     return nudge_origin_queue(req)
 
 
+# At a pen-change pause, once the new pen is in: move to its own paper origin
+# now, rather than when the next layer starts, so it can be checked against the
+# previous pen's mark (see plot_worker.apply_next_pen_offset).
+@app.post("/queue/pen-changed")
+def pen_changed_queue():
+    try:
+        plot_worker.apply_next_pen_offset()
+    except RuntimeError as e:
+        raise _worker_error(e)
+    return {"ok": True}
+
+
 def _clamp_pen_pos(v: int | None) -> int | None:
     """Pull a pen-height value inside the user-configured envelope. Out-of-range
     is clamped, not rejected — same rationale as _clamp_job_fields."""
@@ -2670,6 +2682,16 @@ def api_pen_down():
     return pen_down()
 
 
+# Lower the pen once and raise it: a dot marking where the tip stands.
+@app.post("/pen/mark")
+def pen_mark():
+    try:
+        plot_worker.mark_pen()
+    except RuntimeError as e:
+        raise _worker_error(e)
+    return {"ok": True}
+
+
 # Manual motor control -------------------------------------------------------
 # Standalone motor enable/disable, usable any time the plotter isn't actively
 # driving a real plot — lets the carriage be moved by hand while disabled.
@@ -2754,6 +2776,21 @@ def pen_jog_paper_origin():
 @app.post("/api/v1/pen/jog-paper-origin", dependencies=[Depends(require_api_key)])
 def api_pen_jog_paper_origin():
     return pen_jog_paper_origin()
+
+
+class PenPaperOriginRequest(BaseModel):
+    confirm_below_origin: bool = False
+
+
+# The paper origin as the next plot's first pen sees it: the machine's paper
+# origin plus that pen's offset (see plot_worker.jog_to_pen_paper_origin).
+@app.post("/pen/jog-pen-paper-origin")
+def pen_jog_pen_paper_origin(req: PenPaperOriginRequest | None = None):
+    try:
+        plot_worker.jog_to_pen_paper_origin(bool(req and req.confirm_below_origin))
+    except RuntimeError as e:
+        raise _worker_error(e)
+    return {"ok": True}
 
 
 @app.post("/pen/jog-park")
