@@ -197,7 +197,8 @@ def bootstrap_from_disk() -> None:
     """Re-enqueue any uploaded SVG that has no usable cached optimization.
 
     Called once at app startup, after state.init. Scans the uploads dir; for
-    every ``<svg_id>.svg``:
+    every ``<svg_id>.svg`` that a ``ready`` job uses (a completed job's file, or
+    one no job references, is not worth re-running vpype over at every boot):
       - if there's a fresh ``.opt.svg`` matching current defaults, mark ready;
       - otherwise, if the global default is on, enqueue with current defaults.
     """
@@ -208,6 +209,7 @@ def bootstrap_from_disk() -> None:
         return
     defaults = settings_from_config()
     sk = settings_key(defaults)
+    wanted = {j["svg_id"] for j in state.snapshot()["queue"] if j["status"] == "ready"}
     for svg in uploads.iterdir():
         if not svg.is_file() or svg.suffix != ".svg":
             continue
@@ -216,6 +218,8 @@ def bootstrap_from_disk() -> None:
         if "." in svg.stem:
             continue
         svg_id = svg.stem
+        if svg_id not in wanted:
+            continue
         opt = svg.with_name(f"{svg_id}.opt.svg")
         existing = state.get_svg_status(svg_id)
         if opt.exists() and existing and existing.get("settings_key") == sk \

@@ -95,18 +95,37 @@ def test_bootstrap_from_disk_is_a_noop_when_the_default_is_off(monkeypatch):
         _cleanup(svg_id)
 
 
-def test_bootstrap_from_disk_prefetches_when_the_default_is_on(monkeypatch):
+def _job_for(svg_id: str) -> str:
+    rec = state.add_job({
+        "svg_id": svg_id, "filename": "multi-layer.svg",
+        "layer_selections": [{"index": 0, "label": "art"}],
+        "paper_width_mm": 210.0, "paper_height_mm": 297.0,
+        "margin_top_mm": 0.0, "margin_right_mm": 0.0,
+        "margin_bottom_mm": 0.0, "margin_left_mm": 0.0,
+    })
+    plan_queue.cancel(rec["job_id"])
+    return rec["job_id"]
+
+
+def test_bootstrap_from_disk_prefetches_only_for_ready_jobs(monkeypatch):
+    """A restart re-optimizes what is waiting to be plotted — not a completed
+    job's drawing, and not a file no job uses."""
     monkeypatch.setattr(config, "OPTIMIZE_SVG_DEFAULT", True)
-    svg_id = "_optdefbooton"
-    _place_source(svg_id)
+    ready_svg, done_svg, orphan_svg = "_optdefbootr", "_optdefbootd", "_optdefboot0"
+    for sid in (ready_svg, done_svg, orphan_svg):
+        _place_source(sid)
+    ready_job, done_job = _job_for(ready_svg), _job_for(done_svg)
+    state._get(done_job)["status"] = "completed"   # skip the transition guard
     with optimize_queue._lock:
         before = {id(t) for t in optimize_queue._pending}
     try:
         optimize_queue.bootstrap_from_disk()
-        mine = _pending_for(svg_id)
+        mine = _pending_for(ready_svg)
         assert len(mine) == 1
         assert mine[0].settings_key == optimize_queue.settings_key(
             optimize_queue.settings_from_config())
+        assert _pending_for(done_svg) == []
+        assert _pending_for(orphan_svg) == []
     finally:
         # bootstrap scans the whole sandbox uploads dir; undo every task it
         # added, not just this drawing's, so nothing leaks into later tests.
@@ -114,6 +133,10 @@ def test_bootstrap_from_disk_prefetches_when_the_default_is_on(monkeypatch):
             added = {t.svg_id for t in optimize_queue._pending
                      if id(t) not in before}
         for sid in added:
+            _cleanup(sid)
+        state.remove_job(ready_job)
+        state.remove_job(done_job)
+        for sid in (ready_svg, done_svg, orphan_svg):
             _cleanup(sid)
 
 
